@@ -9,11 +9,12 @@ export DEVELOPER_DIR
 
 CONFIGURATION="Debug" "$SCRIPT_DIR/build-rust-ffi.sh"
 
-xcodebuild \
+SKIP_RUST_FFI_BUILD=1 xcodebuild \
   -project "$PROJECT_DIR/AIGauge.xcodeproj" \
   -scheme AIGauge \
   -configuration Debug \
   -derivedDataPath "$PROJECT_DIR/DerivedData" \
+  ARCHS=arm64 \
   CODE_SIGNING_ALLOWED=NO \
   build
 

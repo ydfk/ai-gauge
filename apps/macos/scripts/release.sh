@@ -124,7 +124,7 @@ if [[ -n "$RELEASE_BUILD_NUMBER" ]]; then
   BUILD_SETTINGS+=("CURRENT_PROJECT_VERSION=$RELEASE_BUILD_NUMBER")
 fi
 
-xcodebuild \
+SKIP_RUST_FFI_BUILD=1 xcodebuild \
   -project "$PROJECT_DIR/AIGauge.xcodeproj" \
   -scheme AIGauge \
   -configuration Release \

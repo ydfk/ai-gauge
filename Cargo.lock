@@ -100,6 +100,7 @@ dependencies = [
  "semver",
  "serde",
  "slint",
+ "tempfile",
  "windows 0.61.3",
  "winresource",
  "zip",

@@ -27,6 +27,39 @@ struct PlatformAsset {
     url: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DistributionKind {
+    Installer,
+    Portable,
+}
+
+impl DistributionKind {
+    /// 通过同目录卸载器或安装标记文件区分标准安装版与便携版，避免双轨更新串线
+    pub fn from_exe_path(exe_path: &Path) -> Self {
+        let Some(dir) = exe_path.parent() else {
+            return Self::Portable;
+        };
+        if dir.join("unins000.exe").is_file() || dir.join(".installed").is_file() {
+            Self::Installer
+        } else {
+            Self::Portable
+        }
+    }
+
+    pub fn current() -> Self {
+        std::env::current_exe()
+            .map(|path| Self::from_exe_path(&path))
+            .unwrap_or(Self::Portable)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LaunchMode {
+    PortableReplace,
+    InnoSetup,
+    Msi,
+}
+
 pub struct WindowsUpdater;
 
 impl UpdaterBackend for WindowsUpdater {
@@ -47,9 +80,7 @@ impl UpdaterBackend for WindowsUpdater {
         if remote <= current {
             return Ok(None);
         }
-        let asset = manifest
-            .platforms
-            .get("windows-x86_64")
+        let asset = select_platform_asset(&manifest.platforms, DistributionKind::current())
             .ok_or(UpdateBackendError::NoPlatformAsset)?;
 
         Ok(Some(UpdateRelease {
@@ -71,11 +102,47 @@ impl UpdaterBackend for WindowsUpdater {
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).map_err(|_| UpdateBackendError::Package)?;
         let installer = materialize_installer(&package, &release.url, &root)?;
-        if release.url.to_ascii_lowercase().contains(".portable.exe") {
-            launch_portable_replacer(&installer)
-        } else {
-            launch_installer(&installer)
+        match resolve_launch_mode(&release.url, &installer, DistributionKind::current()) {
+            LaunchMode::PortableReplace => launch_portable_replacer(&installer),
+            LaunchMode::InnoSetup => launch_inno_setup(&installer),
+            LaunchMode::Msi => launch_msi_installer(&installer),
         }
+    }
+}
+
+fn select_platform_asset(
+    platforms: &HashMap<String, PlatformAsset>,
+    kind: DistributionKind,
+) -> Option<&PlatformAsset> {
+    let primary_key = match kind {
+        DistributionKind::Installer => "windows-x86_64-installer",
+        DistributionKind::Portable => "windows-x86_64-portable",
+    };
+    platforms
+        .get(primary_key)
+        .or_else(|| platforms.get("windows-x86_64"))
+}
+
+fn resolve_launch_mode(url: &str, path: &Path, kind: DistributionKind) -> LaunchMode {
+    let is_msi = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case("msi"));
+    if is_msi {
+        return LaunchMode::Msi;
+    }
+
+    let lower_url = url.to_ascii_lowercase();
+    if lower_url.contains(".portable.exe") {
+        return LaunchMode::PortableReplace;
+    }
+    if lower_url.contains("-setup.exe") {
+        return LaunchMode::InnoSetup;
+    }
+
+    match kind {
+        DistributionKind::Portable => LaunchMode::PortableReplace,
+        DistributionKind::Installer => LaunchMode::InnoSetup,
     }
 }
 
@@ -200,21 +267,8 @@ fn extract_installer(package: &[u8], root: &Path) -> Result<PathBuf, UpdateBacke
     Err(UpdateBackendError::Package)
 }
 
-fn launch_installer(path: &Path) -> Result<(), UpdateBackendError> {
+fn spawn_no_window(command: &mut Command) -> Result<(), UpdateBackendError> {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let is_msi = path
-        .extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| value.eq_ignore_ascii_case("msi"));
-    let mut command = if is_msi {
-        let mut command = Command::new("msiexec.exe");
-        command.args(["/i", &path.to_string_lossy(), "/passive", "/norestart"]);
-        command
-    } else {
-        let mut command = Command::new(path);
-        command.arg("/S");
-        command
-    };
     command
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
@@ -222,16 +276,23 @@ fn launch_installer(path: &Path) -> Result<(), UpdateBackendError> {
     Ok(())
 }
 
+fn launch_inno_setup(path: &Path) -> Result<(), UpdateBackendError> {
+    let mut command = Command::new(path);
+    command.args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]);
+    spawn_no_window(&mut command)
+}
+
+fn launch_msi_installer(path: &Path) -> Result<(), UpdateBackendError> {
+    let mut command = Command::new("msiexec.exe");
+    command.args(["/i", &path.to_string_lossy(), "/passive", "/norestart"]);
+    spawn_no_window(&mut command)
+}
+
 fn launch_portable_replacer(path: &Path) -> Result<(), UpdateBackendError> {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let current = std::env::current_exe().map_err(|_| UpdateBackendError::Install)?;
-    Command::new(path)
-        .arg("--replace")
-        .arg(current)
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(|_| UpdateBackendError::Install)?;
-    Ok(())
+    let mut command = Command::new(path);
+    command.arg("--replace").arg(current);
+    spawn_no_window(&mut command)
 }
 
 #[cfg(test)]
@@ -247,5 +308,127 @@ mod tests {
     fn rejects_missing_signing_key() {
         let error = verify(b"package", "invalid", "").unwrap_err();
         assert_eq!(error, UpdateBackendError::SignatureConfig);
+    }
+
+    #[test]
+    fn detects_installer_and_portable_distribution() {
+        let temp = tempfile::tempdir().unwrap();
+        let exe = temp.path().join("ai-gauge.exe");
+        assert_eq!(
+            DistributionKind::from_exe_path(&exe),
+            DistributionKind::Portable
+        );
+
+        let marker = temp.path().join(".installed");
+        fs::write(&marker, b"1").unwrap();
+        assert_eq!(
+            DistributionKind::from_exe_path(&exe),
+            DistributionKind::Installer
+        );
+
+        fs::remove_file(&marker).unwrap();
+        fs::write(temp.path().join("unins000.exe"), b"unins").unwrap();
+        assert_eq!(
+            DistributionKind::from_exe_path(&exe),
+            DistributionKind::Installer
+        );
+    }
+
+    #[test]
+    fn selects_matching_platform_asset_with_fallback() {
+        let mut platforms = HashMap::new();
+        platforms.insert(
+            "windows-x86_64".to_string(),
+            PlatformAsset {
+                signature: "legacy-sig".to_string(),
+                url: "https://example.com/legacy.exe".to_string(),
+            },
+        );
+        platforms.insert(
+            "windows-x86_64-installer".to_string(),
+            PlatformAsset {
+                signature: "inst-sig".to_string(),
+                url: "https://example.com/AI.Gauge_0.3.0_x64-setup.exe".to_string(),
+            },
+        );
+        platforms.insert(
+            "windows-x86_64-portable".to_string(),
+            PlatformAsset {
+                signature: "port-sig".to_string(),
+                url: "https://example.com/AI.Gauge_0.3.0_x64.portable.exe".to_string(),
+            },
+        );
+
+        assert_eq!(
+            select_platform_asset(&platforms, DistributionKind::Installer)
+                .unwrap()
+                .signature,
+            "inst-sig"
+        );
+        assert_eq!(
+            select_platform_asset(&platforms, DistributionKind::Portable)
+                .unwrap()
+                .signature,
+            "port-sig"
+        );
+
+        platforms.remove("windows-x86_64-installer");
+        platforms.remove("windows-x86_64-portable");
+        assert_eq!(
+            select_platform_asset(&platforms, DistributionKind::Installer)
+                .unwrap()
+                .signature,
+            "legacy-sig"
+        );
+        assert_eq!(
+            select_platform_asset(&platforms, DistributionKind::Portable)
+                .unwrap()
+                .signature,
+            "legacy-sig"
+        );
+    }
+
+    #[test]
+    fn resolves_launch_mode_correctly() {
+        assert_eq!(
+            resolve_launch_mode(
+                "https://example.com/AI.Gauge_0.3.0_x64-setup.exe",
+                Path::new("update.exe"),
+                DistributionKind::Portable,
+            ),
+            LaunchMode::InnoSetup
+        );
+        assert_eq!(
+            resolve_launch_mode(
+                "https://example.com/AI.Gauge_0.3.0_x64.portable.exe",
+                Path::new("update.exe"),
+                DistributionKind::Installer,
+            ),
+            LaunchMode::PortableReplace
+        );
+        assert_eq!(
+            resolve_launch_mode(
+                "https://example.com/AI.Gauge_0.3.0_x64.msi",
+                Path::new("update.msi"),
+                DistributionKind::Installer,
+            ),
+            LaunchMode::Msi
+        );
+        assert_eq!(
+            resolve_launch_mode(
+                "https://example.com/custom.exe",
+                Path::new("update.exe"),
+                DistributionKind::Installer,
+            ),
+            LaunchMode::InnoSetup
+        );
+        assert_eq!(
+            resolve_launch_mode(
+                "https://example.com/custom.exe",
+                Path::new("update.exe"),
+                DistributionKind::Portable,
+            ),
+            LaunchMode::PortableReplace
+        );
     }
 }

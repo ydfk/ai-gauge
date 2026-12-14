@@ -7,6 +7,11 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$PROJECT_DIR/../.." && pwd)"
 GENERATED_DIR="$PROJECT_DIR/Generated"
 
+if [[ "${SKIP_RUST_FFI_BUILD:-0}" == "1" && -f "$GENERATED_DIR/libai_gauge_ffi.a" && -f "$GENERATED_DIR/ai_gauge_ffi.swift" && -f "$GENERATED_DIR/ai_gauge_ffiFFI.h" ]]; then
+  echo "已跳过重复 Rust FFI 构建，复用：$GENERATED_DIR"
+  exit 0
+fi
+
 # Xcode 构建阶段 PATH 极简，主动探测常见 Rust / mise 工具链目录
 export PATH="$HOME/.cargo/bin:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
@@ -33,6 +38,7 @@ mkdir -p "$GENERATED_DIR"
   --manifest-path "$REPO_ROOT/Cargo.toml" \
   --package ai-gauge-ffi \
   --target "$TARGET_TRIPLE" \
+  --locked \
   "${CARGO_ARGS[@]}"
 
 STATIC_LIB="$REPO_ROOT/target/$TARGET_TRIPLE/$PROFILE_DIR/libai_gauge_ffi.a"
@@ -43,13 +49,20 @@ fi
 
 cp -f "$STATIC_LIB" "$GENERATED_DIR/libai_gauge_ffi.a"
 
+DYLIB_LIB="$REPO_ROOT/target/$TARGET_TRIPLE/$PROFILE_DIR/libai_gauge_ffi.dylib"
+BINDGEN_LIBRARY="$STATIC_LIB"
+if [[ -f "$DYLIB_LIB" ]]; then
+  BINDGEN_LIBRARY="$DYLIB_LIB"
+fi
+
 "$CARGO_BIN" run \
   --manifest-path "$REPO_ROOT/Cargo.toml" \
   --package ai-gauge-ffi \
   --features cli \
+  --locked \
   --bin uniffi-bindgen -- \
   generate \
-  --library "$STATIC_LIB" \
+  --library "$BINDGEN_LIBRARY" \
   --language swift \
   --out-dir "$GENERATED_DIR"
 

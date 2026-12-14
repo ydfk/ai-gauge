@@ -60,22 +60,14 @@ jobs:
           $enabled = $hasPrivateKey -and $hasPublicKey
           "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           if (-not $enabled) {
-            Write-Warning "Updater signing is not fully configured. The portable EXE will still be released without latest.json or signature artifacts."
+            Write-Warning "Updater signing is not fully configured. Windows installer and portable packages will still be released without latest.json or signature artifacts."
           }
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
 
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-windows-x64-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-windows-x64-
+      - uses: Swatinem/rust-cache@v2
 
       - name: Set workspace version
         shell: pwsh
@@ -83,15 +75,21 @@ jobs:
           $version = "${{ needs.metadata.outputs.version }}"
           $toml = Get-Content "Cargo.toml" -Raw
           $toml = $toml -replace '(?ms)(\[workspace\.package\]\r?\nversion\s*=\s*")[^"]+"', ('${1}' + $version + '"')
-          Set-Content "Cargo.toml" $toml -Encoding utf8
+          if ($toml -notmatch ('(?ms)\[workspace\.package\]\r?\nversion\s*=\s*"' + [regex]::Escape($version) + '"')) {
+            throw "Failed to update workspace version in Cargo.toml"
+          }
+          [System.IO.File]::WriteAllText((Resolve-Path "Cargo.toml").Path, $toml, [System.Text.UTF8Encoding]::new($false))
 
           if (Test-Path "Cargo.lock") {
             $lock = Get-Content "Cargo.lock" -Raw
             foreach ($pkg in @("ai-gauge-os", "ai-gauge-core", "ai-gauge-ffi", "ai-gauge-ui-slint", "ai-gauge-windows", "sign-update")) {
               $pattern = '(?ms)(\[\[package\]\]\r?\nname = "' + $pkg + '"\r?\nversion = ")[^"]+"'
               $lock = $lock -replace $pattern, ('${1}' + $version + '"')
+              if ($lock -notmatch ('(?ms)\[\[package\]\]\r?\nname = "' + $pkg + '"\r?\nversion = "' + [regex]::Escape($version) + '"')) {
+                throw "Failed to update package version for $pkg in Cargo.lock"
+              }
             }
-            Set-Content "Cargo.lock" $lock -Encoding utf8
+            [System.IO.File]::WriteAllText((Resolve-Path "Cargo.lock").Path, $lock, [System.Text.UTF8Encoding]::new($false))
           }
 
       - name: Check and build Windows client
@@ -101,45 +99,79 @@ jobs:
           cargo test --workspace --release --locked
           cargo build --package ai-gauge-windows --release --locked --bin ai-gauge
 
-      - name: Prepare portable package
+      - name: Ensure Inno Setup
         shell: pwsh
         run: |
-          $dist = New-Item -ItemType Directory -Force apps/windows/dist
-          $assetName = "AI.Gauge_${{ needs.metadata.outputs.version }}_x64.portable.exe"
-          $asset = Join-Path $dist.FullName $assetName
-          Copy-Item "target/release/ai-gauge.exe" $asset
+          $hasIscc = (Get-Command "iscc" -ErrorAction SilentlyContinue) -or
+            (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -or
+            (Test-Path "${env:ProgramFiles}\Inno Setup 6\ISCC.exe")
+          if (-not $hasIscc) {
+            choco install innosetup -y --no-progress
+          }
 
-      - name: Sign portable package and create manifest
+      - name: Build Windows installer and portable packages
+        shell: pwsh
+        run: |
+          $version = "${{ needs.metadata.outputs.version }}"
+          ./apps/windows/scripts/build.ps1 -Version $version -RequireInstaller -SkipCargoBuild
+          $setupAsset = "apps/windows/dist/AI.Gauge_${version}_x64-setup.exe"
+          $portableAsset = "apps/windows/dist/AI.Gauge_${version}_x64.portable.exe"
+          if (-not (Test-Path $setupAsset) -or -not (Test-Path $portableAsset)) {
+            throw "Expected both Windows installer ($setupAsset) and portable ($portableAsset) packages to exist"
+          }
+
+      - name: Sign packages and create manifest
         if: steps.signing.outputs.enabled == 'true'
         shell: pwsh
         run: |
           $dist = Get-Item apps/windows/dist
-          $assetName = "AI.Gauge_${{ needs.metadata.outputs.version }}_x64.portable.exe"
-          $asset = Join-Path $dist.FullName $assetName
-          cargo run --package sign-update --release --locked -- $asset "$asset.sig"
-          if (-not (Test-Path "$asset.sig")) {
-            throw "Updater signature was not generated"
+          $version = "${{ needs.metadata.outputs.version }}"
+          $tag = "${{ needs.metadata.outputs.tag }}"
+          $setupName = "AI.Gauge_${version}_x64-setup.exe"
+          $portableName = "AI.Gauge_${version}_x64.portable.exe"
+          $setupAsset = Join-Path $dist.FullName $setupName
+          $portableAsset = Join-Path $dist.FullName $portableName
+
+          cargo run --package sign-update --release --locked -- $setupAsset "$setupAsset.sig"
+          cargo run --package sign-update --release --locked -- $portableAsset "$portableAsset.sig"
+          if (-not (Test-Path "$setupAsset.sig") -or -not (Test-Path "$portableAsset.sig")) {
+            throw "Updater signature was not generated for all Windows packages"
           }
 
-          $encodedName = [Uri]::EscapeDataString($assetName)
+          $baseUrl = "https://github.com/${{ github.repository }}/releases/download/$tag"
+          $setupSig = (Get-Content "$setupAsset.sig" -Raw).Trim()
+          $portableSig = (Get-Content "$portableAsset.sig" -Raw).Trim()
+          $setupUrl = "$baseUrl/$([Uri]::EscapeDataString($setupName))"
+          $portableUrl = "$baseUrl/$([Uri]::EscapeDataString($portableName))"
+
           $manifest = [ordered]@{
-            version = "${{ needs.metadata.outputs.version }}"
-            notes = "AI Gauge ${{ needs.metadata.outputs.tag }}"
+            version = $version
+            notes = "AI Gauge $tag"
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = [ordered]@{
+              "windows-x86_64-installer" = [ordered]@{
+                signature = $setupSig
+                url = $setupUrl
+              }
+              "windows-x86_64-portable" = [ordered]@{
+                signature = $portableSig
+                url = $portableUrl
+              }
               "windows-x86_64" = [ordered]@{
-                signature = (Get-Content "$asset.sig" -Raw).Trim()
-                url = "https://github.com/${{ github.repository }}/releases/download/${{ needs.metadata.outputs.tag }}/$encodedName"
+                signature = $portableSig
+                url = $portableUrl
               }
             }
           }
-          $manifest | ConvertTo-Json -Depth 10 | Set-Content "$($dist.FullName)\latest.json" -Encoding utf8
+          $manifestJson = $manifest | ConvertTo-Json -Depth 10
+          [System.IO.File]::WriteAllText((Join-Path $dist.FullName "latest.json"), $manifestJson, [System.Text.UTF8Encoding]::new($false))
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           path: |
+            apps/windows/dist/*-setup.exe
             apps/windows/dist/*.portable.exe
             apps/windows/dist/*.sig
             apps/windows/dist/latest.json
@@ -167,6 +199,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Select Xcode 26
         shell: bash

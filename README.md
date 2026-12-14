@@ -51,7 +51,7 @@
 # 启动本地开发调试
 .\apps\windows\scripts\dev.ps1
 
-# 构建便携发布版 (apps/windows/dist/AI.Gauge_x64.portable.exe)
+# 构建便携版（AI.Gauge_<version>_x64.portable.exe）；若本机已安装 Inno Setup 6，将同步生成标准安装包（AI.Gauge_<version>_x64-setup.exe）
 .\apps\windows\scripts\build.ps1
 ```
 
@@ -68,7 +68,7 @@ rustup target add aarch64-apple-darwin
 
 ## 自动更新
 
-推送 `v*.*.*` 标签后，工作流会分别构建 Windows x64 便携 EXE（Minisign 校验 `latest.json`）与 macOS ARM64 公证 DMG（Sparkle `appcast.xml`）并发布至 `ydfk/ai-gauge` GitHub Releases。完整配置见 [发布说明](docs/RELEASE.md) 与 [macOS GitHub Actions 配置指南](apps/macos/docs/GITHUB_ACTIONS_RELEASE.md)。
+推送 `v*.*.*` 标签后，工作流会同时构建 Windows x64 标准安装包（`AI.Gauge_<version>_x64-setup.exe`）与便携版（`AI.Gauge_<version>_x64.portable.exe`，均通过 Minisign 校验 `latest.json` 实现同形态自动升级），以及 macOS ARM64 公证 DMG（Sparkle `appcast.xml`）并发布至 `ydfk/ai-gauge` GitHub Releases。完整配置见 [发布说明](docs/RELEASE.md) 与 [macOS GitHub Actions 配置指南](apps/macos/docs/GITHUB_ACTIONS_RELEASE.md)。
 
 ## 仓库目录
 
