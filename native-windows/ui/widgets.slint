@@ -1,0 +1,182 @@
+import { TopMetricItem, MenuBarLogo, TopSurface } from "primitives.slint";
+
+component TopMetricSlot inherits Rectangle {
+    in property <string> provider-id;
+    in property <string> value;
+    in property <float> remaining;
+    in property <bool> known;
+    in property <bool> show-separator: false;
+
+    property <length> content-x: root.show-separator ? 10px : 0px;
+
+    width: root.show-separator ? 53px : 43px;
+    height: 22px;
+    background: transparent;
+
+    if root.show-separator: Text {
+        x: 0px;
+        y: 0px;
+        width: 10px;
+        height: parent.height;
+        text: "·";
+        color: #697684;
+        font-family: "Segoe UI Variable Text";
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.provider-id == "antigravity": Image {
+        x: root.content-x;
+        y: 5.5px;
+        width: 11px;
+        height: 11px;
+        source: @image-url("../assets/provider-gemini.svg");
+        image-fit: contain;
+    }
+
+    if root.provider-id != "antigravity": Image {
+        x: root.content-x;
+        y: 5.5px;
+        width: 11px;
+        height: 11px;
+        source: @image-url("../assets/provider-codex.svg");
+        image-fit: contain;
+    }
+
+    Text {
+        x: root.content-x + 15px;
+        y: 0px;
+        width: 28px;
+        height: parent.height;
+        text: root.known ? root.value : "--";
+        color: !root.known ? #7f8a95
+            : root.remaining >= 70 ? #79e5cf
+            : root.remaining >= 30 ? #77b8ff
+            : root.remaining >= 15 ? #f0c96e
+            : root.remaining >= 5 ? #ff9a72
+            : #ff6f82;
+        font-family: "Segoe UI Variable Text";
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: left;
+        vertical-alignment: center;
+    }
+}
+
+export component TopWidget inherits Window {
+    in property <[TopMetricItem]> metrics;
+    in property <string> display-mode: "summary";
+    in property <float> panel-opacity: 0.96;
+    in property <bool> pinned: true;
+    in property <bool> locked: false;
+    property <bool> show-metrics: root.display-mode != "icon-only" && root.metrics.length > 0;
+    property <length> press-x: 0px;
+    property <bool> left-pressed: false;
+    property <bool> dragging: false;
+    callback refresh;
+    callback toggle-panel;
+    callback hide-window;
+    callback start-drag;
+    callback toggle-pin;
+    callback toggle-lock;
+    callback hover-changed(bool);
+
+    width: root.show-metrics
+        ? 33px + root.metrics.length * 43px + (root.metrics.length - 1) * 10px + 8px
+        : 34px;
+    height: 22px;
+    no-frame: true;
+    background: transparent;
+    always-on-top: root.pinned;
+    title: "AI Gauge";
+
+    TopSurface {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        surface-opacity: root.panel-opacity;
+    }
+
+    MenuBarLogo {
+        x: 8px;
+        y: 5px;
+        width: 12px;
+        height: 12px;
+    }
+
+    if root.show-metrics: Rectangle {
+        x: 26px;
+        y: 5px;
+        width: 1px;
+        height: 12px;
+        background: #ffffff20;
+    }
+
+    if root.show-metrics: HorizontalLayout {
+        x: 33px;
+        y: 0px;
+        width: root.metrics.length * 43px + (root.metrics.length - 1) * 10px;
+        height: 22px;
+        spacing: 0px;
+
+        for item[idx] in root.metrics: TopMetricSlot {
+            provider-id: item.id;
+            value: item.value-text;
+            remaining: item.remaining;
+            known: item.known;
+            show-separator: idx > 0;
+        }
+    }
+
+    menu-area := ContextMenuArea {
+        width: parent.width;
+        height: parent.height;
+
+        drag := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            mouse-cursor: root.locked ? default : drag.pressed || root.dragging ? grabbing : grab;
+            changed has-hover => {
+                root.hover-changed(self.has-hover);
+            }
+            pointer-event(event) => {
+                if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                    root.hover-changed(false);
+                    menu-area.show({ x: drag.mouse-x, y: drag.mouse-y });
+                } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.hover-changed(false);
+                    root.press-x = drag.mouse-x;
+                    root.left-pressed = true;
+                    root.dragging = false;
+                } else if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                    if root.left-pressed && !root.dragging {
+                        root.toggle-panel();
+                    }
+                    root.left-pressed = false;
+                    root.dragging = false;
+                }
+            }
+            moved => {
+                if drag.pressed && root.left-pressed && !root.locked
+                    && (drag.mouse-x - root.press-x > 3px || drag.mouse-x - root.press-x < -3px) {
+                    root.dragging = true;
+                    root.left-pressed = false;
+                    root.hover-changed(false);
+                    root.start-drag();
+                }
+            }
+        }
+
+        Menu {
+            MenuItem { title: "刷新用量"; activated => { root.refresh(); } }
+            MenuSeparator {}
+            MenuItem { title: "始终置顶"; checkable: true; checked: root.pinned; activated => { root.toggle-pin(); } }
+            MenuItem { title: "锁定位置"; checkable: true; checked: root.locked; activated => { root.toggle-lock(); } }
+            MenuSeparator {}
+            MenuItem { title: "关闭顶部状态条"; activated => { root.hide-window(); } }
+        }
+    }
+}

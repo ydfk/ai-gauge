@@ -1,0 +1,197 @@
+import { HoverProviderItem, Hairline } from "primitives.slint";
+
+component HoverCard inherits Rectangle {
+    in property <HoverProviderItem> item;
+
+    height: 74px;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: #ffffff18;
+    background: #ffffff08;
+
+    Text {
+        x: 11px;
+        y: 8px;
+        width: 110px;
+        height: 16px;
+        text: root.item.name;
+        color: #edf2f6;
+        font-family: "Microsoft YaHei UI";
+        font-size: 11px;
+        font-weight: 700;
+        overflow: elide;
+    }
+
+    Text {
+        x: 124px;
+        y: 8px;
+        width: parent.width - 135px;
+        height: 16px;
+        text: root.item.plan-text;
+        color: #8b99a6;
+        font-family: "Microsoft YaHei UI";
+        font-size: 10px;
+        font-weight: 600;
+        horizontal-alignment: right;
+        overflow: elide;
+    }
+
+    Hairline { x: 11px; y: 28px; width: parent.width - 22px; }
+
+    if root.item.has-usage: Rectangle {
+        x: 11px;
+        y: 33px;
+        width: parent.width - 22px;
+        height: 36px;
+        background: transparent;
+
+        Text {
+            x: 0px;
+            y: 0px;
+            width: 24px;
+            height: 16px;
+            text: "5h";
+            color: #8a97a3;
+            font-family: "Segoe UI Variable Text";
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        Text {
+            x: 26px;
+            y: 0px;
+            width: 64px;
+            height: 16px;
+            text: root.item.five-text;
+            color: root.item.five-unlimited ? #72e4ce
+                : root.item.five-text == "未知" ? #7f8a95
+                : root.item.five-remaining >= 70 ? #72e4ce
+                : root.item.five-remaining >= 30 ? #74b7ff
+                : root.item.five-remaining >= 15 ? #efc66b
+                : root.item.five-remaining >= 5 ? #ff9871
+                : #ff7083;
+            font-family: "Microsoft YaHei UI";
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        Text {
+            x: 92px;
+            y: 0px;
+            width: parent.width - 92px;
+            height: 16px;
+            text: root.item.five-reset;
+            color: #8a97a3;
+            font-family: "Microsoft YaHei UI";
+            font-size: 10px;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
+
+        Text {
+            x: 0px;
+            y: 19px;
+            width: 24px;
+            height: 16px;
+            text: "7d";
+            color: #8a97a3;
+            font-family: "Segoe UI Variable Text";
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        Text {
+            x: 26px;
+            y: 19px;
+            width: 64px;
+            height: 16px;
+            text: root.item.seven-text;
+            color: root.item.seven-text == "未知" ? #7f8a95
+                : root.item.seven-remaining >= 70 ? #72e4ce
+                : root.item.seven-remaining >= 30 ? #74b7ff
+                : root.item.seven-remaining >= 15 ? #efc66b
+                : root.item.seven-remaining >= 5 ? #ff9871
+                : #ff7083;
+            font-family: "Microsoft YaHei UI";
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        Text {
+            x: 92px;
+            y: 19px;
+            width: parent.width - 92px;
+            height: 16px;
+            text: root.item.seven-reset;
+            color: #8a97a3;
+            font-family: "Microsoft YaHei UI";
+            font-size: 10px;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
+    }
+
+    if !root.item.has-usage: Text {
+        x: 11px;
+        y: 38px;
+        width: parent.width - 22px;
+        height: 22px;
+        text: root.item.status-text;
+        color: #93a0ac;
+        font-family: "Microsoft YaHei UI";
+        font-size: 10px;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component HoverCardWindow inherits Window {
+    in property <[HoverProviderItem]> items;
+    in property <float> panel-opacity: 0.96;
+
+    width: 304px;
+    height: root.items.length == 0 ? 54px : 16px + root.items.length * 74px + (root.items.length - 1) * 8px;
+    no-frame: true;
+    background: transparent;
+    always-on-top: true;
+    title: "AI Gauge 概览";
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        opacity: root.panel-opacity;
+        background: #141920fb;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: #78849370;
+    }
+
+    if root.items.length == 0: Text {
+        x: 12px;
+        y: 0px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: "未启用任何监控平台 · 单击打开设置";
+        color: #93a0ac;
+        font-family: "Microsoft YaHei UI";
+        font-size: 10px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.items.length > 0: VerticalLayout {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        spacing: 8px;
+
+        for item in root.items: HoverCard {
+            width: parent.width;
+            item: item;
+        }
+    }
+}

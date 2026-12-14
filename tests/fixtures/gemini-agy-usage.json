@@ -1,0 +1,49 @@
+{
+  "command": {
+    "name": "usage",
+    "data": {
+      "tier": "Google AI Pro",
+      "groups": [
+        {
+          "name": "Gemini Models",
+          "description": "Models within this group: Gemini Flash, Gemini Pro",
+          "buckets": [
+            {
+              "id": "gemini-5h",
+              "name": "Five Hour Limit Remaining",
+              "window": "5h",
+              "reset_time": "2026-12-14T18:00:00Z",
+              "remaining_fraction": 0.78
+            },
+            {
+              "id": "gemini-weekly",
+              "name": "Weekly Limit Remaining",
+              "window": "weekly",
+              "reset_time": "2026-12-21T00:00:00Z",
+              "remaining_fraction": 0.92
+            }
+          ]
+        },
+        {
+          "name": "Claude and GPT models",
+          "description": "Models within this group: Claude Opus, Claude Sonnet",
+          "buckets": [
+            {
+              "id": "3p-5h",
+              "name": "Five Hour Limit Remaining",
+              "window": "5h",
+              "remaining_fraction": 1
+            },
+            {
+              "id": "3p-weekly",
+              "name": "Weekly Limit Remaining",
+              "window": "weekly",
+              "reset_time": "2026-12-20T12:00:00Z",
+              "remaining_fraction": 0.85
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

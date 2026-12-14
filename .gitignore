@@ -1,0 +1,15 @@
+.env
+.env.*
+*.log
+*.tmp
+notarization-log.json
+notarytool-submit.json
+
+.DS_Store
+Thumbs.db
+plan.md
+.vscode/
+.idea/
+.history/
+node_modules
+dist/

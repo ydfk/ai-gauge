@@ -1,0 +1,39 @@
+export component AppTray inherits SystemTrayIcon {
+    in property <string> status-tooltip: "AI Gauge";
+    in property <bool> top-visible: true;
+    in property <bool> top-pinned: true;
+    in property <bool> top-locked: false;
+    in property <string> version-text;
+    in property <string> update-label: "检查更新";
+    in property <bool> update-available: false;
+    callback show-all;
+    callback toggle-top;
+    callback open-detail;
+    callback open-settings;
+    callback refresh;
+    callback toggle-top-pin;
+    callback toggle-top-lock;
+    callback update-action;
+    callback quit-app;
+
+    icon: @image-url("../assets/tray-icon.svg");
+    tooltip: root.status-tooltip;
+    title: "AI Gauge";
+    clicked => { root.show-all(); }
+
+    Menu {
+        MenuItem { title: "AI Gauge  " + root.version-text; enabled: false; }
+        MenuSeparator {}
+        MenuItem { title: "详细信息"; activated => { root.open-detail(); } }
+        MenuItem { title: "设置"; activated => { root.open-settings(); } }
+        MenuSeparator {}
+        MenuItem { title: "显示顶部状态条"; checkable: true; checked: root.top-visible; activated => { root.toggle-top(); } }
+        MenuItem { title: "始终置顶"; checkable: true; checked: root.top-pinned; activated => { root.toggle-top-pin(); } }
+        MenuItem { title: "锁定位置"; checkable: true; checked: root.top-locked; activated => { root.toggle-top-lock(); } }
+        MenuSeparator {}
+        MenuItem { title: "刷新用量"; activated => { root.refresh(); } }
+        MenuItem { title: root.update-label; activated => { root.update-action(); } }
+        MenuSeparator {}
+        MenuItem { title: "退出 AI Gauge"; activated => { root.quit-app(); } }
+    }
+}
