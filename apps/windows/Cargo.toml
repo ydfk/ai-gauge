@@ -1,0 +1,26 @@
+[package]
+name = "ai-gauge-windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "ai-gauge"
+path = "src/main.rs"
+
+[dependencies]
+ai-gauge-core = { path = "../../crates/ai-gauge-core" }
+ai-gauge-ui-slint = { path = "../../crates/ai-gauge-ui-slint" }
+minisign-verify.workspace = true
+raw-window-handle.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+serde.workspace = true
+slint.workspace = true
+windows.workspace = true
+zip.workspace = true
+
+[build-dependencies]
+winresource.workspace = true

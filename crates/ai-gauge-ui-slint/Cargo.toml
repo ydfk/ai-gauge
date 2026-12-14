@@ -1,0 +1,13 @@
+[package]
+name = "ai-gauge-ui-slint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+ai-gauge-core = { path = "../ai-gauge-core" }
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
