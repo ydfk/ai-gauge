@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v0.1.0"
+        description: "Release tag, for example v0.2.0"
         required: true
         type: string
 
@@ -31,7 +31,7 @@ jobs:
             tag="${{ inputs.tag }}"
           fi
           if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Release tag must be SemVer, for example v0.1.0" >&2
+            echo "Release tag must be SemVer, for example v0.2.0" >&2
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -43,9 +43,9 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_TERM_COLOR: always
-      NATIVE_WINDOWS_SIGNING_PRIVATE_KEY: ${{ secrets.NATIVE_WINDOWS_SIGNING_PRIVATE_KEY }}
-      NATIVE_WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.NATIVE_WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD }}
-      CODEX_GAUGE_UPDATER_PUBKEY: ${{ vars.NATIVE_WINDOWS_UPDATER_PUBKEY || secrets.NATIVE_WINDOWS_UPDATER_PUBKEY }}
+      WINDOWS_SIGNING_PRIVATE_KEY: ${{ secrets.WINDOWS_SIGNING_PRIVATE_KEY || secrets.NATIVE_WINDOWS_SIGNING_PRIVATE_KEY }}
+      WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD || secrets.NATIVE_WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD }}
+      AI_GAUGE_UPDATER_PUBKEY: ${{ vars.WINDOWS_UPDATER_PUBKEY || secrets.WINDOWS_UPDATER_PUBKEY || vars.NATIVE_WINDOWS_UPDATER_PUBKEY || secrets.NATIVE_WINDOWS_UPDATER_PUBKEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,8 +55,8 @@ jobs:
         id: signing
         shell: pwsh
         run: |
-          $hasPrivateKey = -not [string]::IsNullOrWhiteSpace($env:NATIVE_WINDOWS_SIGNING_PRIVATE_KEY)
-          $hasPublicKey = -not [string]::IsNullOrWhiteSpace($env:CODEX_GAUGE_UPDATER_PUBKEY)
+          $hasPrivateKey = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PRIVATE_KEY)
+          $hasPublicKey = -not [string]::IsNullOrWhiteSpace($env:AI_GAUGE_UPDATER_PUBKEY)
           $enabled = $hasPrivateKey -and $hasPublicKey
           "enabled=$($enabled.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           if (-not $enabled) {
@@ -72,58 +72,59 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            native-windows/target
-            native-windows/tools/sign-update/target
-          key: ${{ runner.os }}-windows-x64-${{ hashFiles('native-windows/Cargo.lock', 'native-windows/tools/sign-update/Cargo.lock') }}
+            target
+          key: ${{ runner.os }}-windows-x64-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-windows-x64-
 
-      - name: Set version
+      - name: Set workspace version
         shell: pwsh
         run: |
-          $path = "native-windows/Cargo.toml"
-          $content = Get-Content $path -Raw
-          $replacement = '$1"' + '${{ needs.metadata.outputs.version }}' + '"'
-          $content = $content -replace '(?m)^(version\s*=\s*)"[^"]+"', $replacement
-          Set-Content $path $content -Encoding utf8
+          $version = "${{ needs.metadata.outputs.version }}"
+          $toml = Get-Content "Cargo.toml" -Raw
+          $toml = $toml -replace '(?ms)(\[workspace\.package\]\r?\nversion\s*=\s*")[^"]+"', ('${1}' + $version + '"')
+          Set-Content "Cargo.toml" $toml -Encoding utf8
 
-          $lockPath = "native-windows/Cargo.lock"
-          $lock = Get-Content $lockPath -Raw
-          $lockReplacement = '${1}' + '${{ needs.metadata.outputs.version }}' + '"'
-          $lock = $lock -replace '(?ms)(\[\[package\]\]\r?\nname = "codex-gauge-native"\r?\nversion = ")[^"]+"', $lockReplacement
-          Set-Content $lockPath $lock -Encoding utf8
+          if (Test-Path "Cargo.lock") {
+            $lock = Get-Content "Cargo.lock" -Raw
+            foreach ($pkg in @("ai-gauge-os", "ai-gauge-core", "ai-gauge-ffi", "ai-gauge-ui-slint", "ai-gauge-windows", "sign-update")) {
+              $pattern = '(?ms)(\[\[package\]\]\r?\nname = "' + $pkg + '"\r?\nversion = ")[^"]+"'
+              $lock = $lock -replace $pattern, ('${1}' + $version + '"')
+            }
+            Set-Content "Cargo.lock" $lock -Encoding utf8
+          }
 
-      - name: Check and build native client
+      - name: Check and build Windows client
         shell: pwsh
         run: |
-          cargo fmt --manifest-path native-windows/Cargo.toml --check
-          cargo test --manifest-path native-windows/Cargo.toml --release --locked
-          cargo build --manifest-path native-windows/Cargo.toml --release --locked --bin codex-gauge-native
+          cargo fmt --all --check
+          cargo test --workspace --release --locked
+          cargo build --package ai-gauge-windows --release --locked --bin ai-gauge
 
       - name: Prepare portable package
         shell: pwsh
         run: |
-          $dist = New-Item -ItemType Directory -Force native-windows/dist
-          $assetName = "Codex.Gauge.Native_${{ needs.metadata.outputs.version }}_x64.portable.exe"
+          $dist = New-Item -ItemType Directory -Force apps/windows/dist
+          $assetName = "AI.Gauge_${{ needs.metadata.outputs.version }}_x64.portable.exe"
           $asset = Join-Path $dist.FullName $assetName
-          Copy-Item "native-windows/target/release/codex-gauge-native.exe" $asset
+          Copy-Item "target/release/ai-gauge.exe" $asset
 
       - name: Sign portable package and create manifest
         if: steps.signing.outputs.enabled == 'true'
         shell: pwsh
         run: |
-          $dist = Get-Item native-windows/dist
-          $assetName = "Codex.Gauge.Native_${{ needs.metadata.outputs.version }}_x64.portable.exe"
+          $dist = Get-Item apps/windows/dist
+          $assetName = "AI.Gauge_${{ needs.metadata.outputs.version }}_x64.portable.exe"
           $asset = Join-Path $dist.FullName $assetName
-          cargo run --manifest-path native-windows/tools/sign-update/Cargo.toml --release --locked -- $asset "$asset.sig"
+          cargo run --package sign-update --release --locked -- $asset "$asset.sig"
           if (-not (Test-Path "$asset.sig")) {
-            throw "Native updater signature was not generated"
+            throw "Updater signature was not generated"
           }
 
           $encodedName = [Uri]::EscapeDataString($assetName)
           $manifest = [ordered]@{
             version = "${{ needs.metadata.outputs.version }}"
-            notes = "Codex Gauge ${{ needs.metadata.outputs.tag }}"
+            notes = "AI Gauge ${{ needs.metadata.outputs.tag }}"
             pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = [ordered]@{
               "windows-x86_64" = [ordered]@{
@@ -139,9 +140,9 @@ jobs:
         with:
           name: windows-x64
           path: |
-            native-windows/dist/*.portable.exe
-            native-windows/dist/*.sig
-            native-windows/dist/latest.json
+            apps/windows/dist/*.portable.exe
+            apps/windows/dist/*.sig
+            apps/windows/dist/latest.json
           if-no-files-found: error
 
   macos-arm64:
@@ -162,6 +163,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - name: Select Xcode 26
         shell: bash
@@ -210,7 +215,7 @@ jobs:
         shell: bash
         run: |
           certificate_path="$RUNNER_TEMP/developer-id-application.p12"
-          keychain_path="$RUNNER_TEMP/codex-gauge-signing.keychain-db"
+          keychain_path="$RUNNER_TEMP/ai-gauge-signing.keychain-db"
           keychain_password="$(openssl rand -hex 24)"
 
           echo "::add-mask::$keychain_password"
@@ -255,7 +260,7 @@ jobs:
           {
             echo "// 由 GitHub Actions 临时生成，不提交到仓库。"
             echo "SPARKLE_PUBLIC_ED_KEY = $SPARKLE_PUBLIC_ED_KEY"
-          } > native-macos/Config/Local.xcconfig
+          } > apps/macos/Config/Local.xcconfig
 
           echo "APPLE_NOTARY_API_KEY_PATH=$api_key_path" >> "$GITHUB_ENV"
 
@@ -266,25 +271,25 @@ jobs:
           RELEASE_BUILD_NUMBER: ${{ github.run_number }}
           RELEASE_TAG: ${{ needs.metadata.outputs.tag }}
           DOWNLOAD_URL_PREFIX: https://github.com/${{ github.repository }}/releases/download/${{ needs.metadata.outputs.tag }}/
-        run: native-macos/scripts/release.sh
+        run: apps/macos/scripts/release.sh
 
       - name: Validate macOS release artifacts
         shell: bash
         run: |
           shopt -s nullglob
-          dmg_files=(native-macos/build/update/*.dmg)
+          dmg_files=(apps/macos/build/update/*.dmg)
 
           if [[ "${#dmg_files[@]}" -ne 1 ]]; then
             echo "Expected exactly one macOS DMG, found ${#dmg_files[@]}." >&2
             exit 1
           fi
 
-          if [[ ! -s native-macos/build/update/appcast.xml ]]; then
+          if [[ ! -s apps/macos/build/update/appcast.xml ]]; then
             echo "Sparkle appcast.xml is missing or empty." >&2
             exit 1
           fi
 
-          if ! grep -q 'sparkle:edSignature=' native-macos/build/update/appcast.xml; then
+          if ! grep -q 'sparkle:edSignature=' apps/macos/build/update/appcast.xml; then
             echo "Sparkle appcast.xml does not contain an Ed25519 signature." >&2
             exit 1
           fi
@@ -295,8 +300,8 @@ jobs:
         with:
           name: macos-arm64-notarization
           path: |
-            native-macos/build/update/notarytool-submit.json
-            native-macos/build/update/notarization-log.json
+            apps/macos/build/update/notarytool-submit.json
+            apps/macos/build/update/notarization-log.json
           if-no-files-found: ignore
 
       - name: Upload macOS artifacts
@@ -304,8 +309,8 @@ jobs:
         with:
           name: macos-arm64
           path: |
-            native-macos/build/update/*.dmg
-            native-macos/build/update/appcast.xml
+            apps/macos/build/update/*.dmg
+            apps/macos/build/update/appcast.xml
           if-no-files-found: error
 
       - name: Remove temporary signing files
@@ -317,7 +322,7 @@ jobs:
           fi
           rm -f "$RUNNER_TEMP/developer-id-application.p12"
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8
-          rm -f native-macos/Config/Local.xcconfig
+          rm -f apps/macos/Config/Local.xcconfig
 
   release:
     name: Publish release
@@ -343,7 +348,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.metadata.outputs.tag }}
-          name: Codex Gauge ${{ needs.metadata.outputs.tag }}
+          name: AI Gauge ${{ needs.metadata.outputs.tag }}
           draft: false
           prerelease: ${{ contains(needs.metadata.outputs.version, '-') }}
           generate_release_notes: true

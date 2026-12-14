@@ -1,0 +1,423 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B20000000000000000000001 /* AIGaugeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* AIGaugeApp.swift */; };
+		B20000000000000000000002 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* AppDelegate.swift */; };
+		B20000000000000000000003 /* AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* AppViewModel.swift */; };
+		B20000000000000000000004 /* LoginItemService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* LoginItemService.swift */; };
+		B20000000000000000000005 /* UpdaterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000005 /* UpdaterService.swift */; };
+		B20000000000000000000006 /* GlassSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000006 /* GlassSupport.swift */; };
+		B20000000000000000000007 /* UsageCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* UsageCard.swift */; };
+		B20000000000000000000008 /* MenuBarPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000008 /* MenuBarPanel.swift */; };
+		B20000000000000000000009 /* SettingsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* SettingsPanel.swift */; };
+		B2000000000000000000000A /* ai_gauge_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* ai_gauge_ffi.swift */; };
+		B2000000000000000000000B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* Assets.xcassets */; };
+		B2000000000000000000000C /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B80100000000000000000001 /* Sparkle */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B10000000000000000000001 /* AIGaugeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIGaugeApp.swift; sourceTree = "<group>"; };
+		B10000000000000000000002 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		B10000000000000000000003 /* AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewModel.swift; sourceTree = "<group>"; };
+		B10000000000000000000004 /* LoginItemService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemService.swift; sourceTree = "<group>"; };
+		B10000000000000000000005 /* UpdaterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterService.swift; sourceTree = "<group>"; };
+		B10000000000000000000006 /* GlassSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassSupport.swift; sourceTree = "<group>"; };
+		B10000000000000000000007 /* UsageCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageCard.swift; sourceTree = "<group>"; };
+		B10000000000000000000008 /* MenuBarPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPanel.swift; sourceTree = "<group>"; };
+		B10000000000000000000009 /* SettingsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPanel.swift; sourceTree = "<group>"; };
+		B1000000000000000000000A /* ai_gauge_ffi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ai_gauge_ffi.swift; sourceTree = "<group>"; };
+		B1000000000000000000000B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B1000000000000000000000C /* AIGauge-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "AIGauge-Bridging-Header.h"; sourceTree = "<group>"; };
+		B1000000000000000000000D /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		B1000000000000000000000E /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig.example; sourceTree = "<group>"; };
+		B1000000000000000000000F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B90000000000000000000001 /* AI Gauge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "AI Gauge.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B40000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B2000000000000000000000C /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B30000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				B30000000000000000000002 /* AIGauge */,
+				B30000000000000000000009 /* Generated */,
+				B30000000000000000000007 /* Config */,
+				B30000000000000000000006 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B30000000000000000000002 /* AIGauge */ = {
+			isa = PBXGroup;
+			children = (
+				B1000000000000000000000B /* Assets.xcassets */,
+				B1000000000000000000000C /* AIGauge-Bridging-Header.h */,
+				B30000000000000000000003 /* App */,
+				B30000000000000000000005 /* Services */,
+				B30000000000000000000008 /* Views */,
+			);
+			path = AIGauge;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000003 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000000001 /* AIGaugeApp.swift */,
+				B10000000000000000000002 /* AppDelegate.swift */,
+				B10000000000000000000003 /* AppViewModel.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000005 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000000004 /* LoginItemService.swift */,
+				B10000000000000000000005 /* UpdaterService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B90000000000000000000001 /* AI Gauge.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000007 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B1000000000000000000000D /* Base.xcconfig */,
+				B1000000000000000000000E /* Local.xcconfig.example */,
+				B1000000000000000000000F /* Info.plist */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000008 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000000006 /* GlassSupport.swift */,
+				B10000000000000000000007 /* UsageCard.swift */,
+				B10000000000000000000008 /* MenuBarPanel.swift */,
+				B10000000000000000000009 /* SettingsPanel.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		B30000000000000000000009 /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				B1000000000000000000000A /* ai_gauge_ffi.swift */,
+			);
+			path = Generated;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B50000000000000000000001 /* AIGauge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B71000000000000000000002 /* Build configuration list for PBXNativeTarget "AIGauge" */;
+			buildPhases = (
+				B40000000000000000000004 /* Build Rust FFI Core */,
+				B40000000000000000000002 /* Sources */,
+				B40000000000000000000001 /* Frameworks */,
+				B40000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AIGauge;
+			packageProductDependencies = (
+				B80100000000000000000001 /* Sparkle */,
+			);
+			productName = AIGauge;
+			productReference = B90000000000000000000001 /* AI Gauge.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B60000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					B50000000000000000000001 = {
+						CreatedOnToolsVersion = 26.6;
+					};
+				};
+			};
+			buildConfigurationList = B71000000000000000000001 /* Build configuration list for PBXProject "AIGauge" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				zh_CN,
+			);
+			mainGroup = B30000000000000000000001;
+			packageReferences = (
+				B80000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
+			productRefGroup = B30000000000000000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B50000000000000000000001 /* AIGauge */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B40000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B2000000000000000000000B /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B40000000000000000000004 /* Build Rust FFI Core */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust FFI Core";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(PROJECT_DIR)/Generated/ai_gauge_ffi.swift",
+				"$(PROJECT_DIR)/Generated/ai_gauge_ffiFFI.h",
+				"$(PROJECT_DIR)/Generated/libai_gauge_ffi.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "\"$PROJECT_DIR/scripts/build-rust-ffi.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B40000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B20000000000000000000001 /* AIGaugeApp.swift in Sources */,
+				B20000000000000000000002 /* AppDelegate.swift in Sources */,
+				B20000000000000000000003 /* AppViewModel.swift in Sources */,
+				B20000000000000000000004 /* LoginItemService.swift in Sources */,
+				B20000000000000000000005 /* UpdaterService.swift in Sources */,
+				B20000000000000000000006 /* GlassSupport.swift in Sources */,
+				B20000000000000000000007 /* UsageCard.swift in Sources */,
+				B20000000000000000000008 /* MenuBarPanel.swift in Sources */,
+				B20000000000000000000009 /* SettingsPanel.swift in Sources */,
+				B2000000000000000000000A /* ai_gauge_ffi.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		B70000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		B70000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				COPY_PHASE_STRIP = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		B70000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1000000000000000000000D /* Base.xcconfig */;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				EXECUTABLE_NAME = AIGauge;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Generated",
+				);
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Generated",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.2.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lai_gauge_ffi",
+					"-framework",
+					SystemConfiguration,
+					"-framework",
+					Security,
+					"-framework",
+					CoreFoundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ydfk.ai-gauge";
+				PRODUCT_NAME = "AI Gauge";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "AIGauge/AIGauge-Bridging-Header.h";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		B70000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B1000000000000000000000D /* Base.xcconfig */;
+			buildSettings = {
+				ARCHS = arm64;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				EXECUTABLE_NAME = AIGauge;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Generated",
+				);
+				INFOPLIST_FILE = Config/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(PROJECT_DIR)/Generated",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.2.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-lai_gauge_ffi",
+					"-framework",
+					SystemConfiguration,
+					"-framework",
+					Security,
+					"-framework",
+					CoreFoundation,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.ydfk.ai-gauge";
+				PRODUCT_NAME = "AI Gauge";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "AIGauge/AIGauge-Bridging-Header.h";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B71000000000000000000001 /* Build configuration list for PBXProject "AIGauge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B70000000000000000000001 /* Debug */,
+				B70000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B71000000000000000000002 /* Build configuration list for PBXNativeTarget "AIGauge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B70000000000000000000003 /* Debug */,
+				B70000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B80000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.9.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B80100000000000000000001 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B80000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B60000000000000000000001 /* Project object */;
+}

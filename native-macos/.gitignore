@@ -1,9 +1,0 @@
-.build/
-.swiftpm/
-DerivedData/
-build/
-Config/Local.xcconfig
-*.xcuserstate
-xcuserdata/
-dist/
-证书记录.txt

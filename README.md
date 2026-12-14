@@ -1,82 +1,92 @@
 <p align="center">
-  <img src="native-windows/assets/app-logo.png" width="88" alt="AI Gauge logo" />
+  <img src="crates/ai-gauge-ui-slint/assets/app-logo.png" width="88" alt="AI Gauge logo" />
 </p>
 
 # AI Gauge
 
-AI Gauge（原 Codex Gauge）是一个轻量的本机多 AI 平台配额监控工具，首批支持 **Codex** 与 **Antigravity（5 小时 / 7 天限额体系）**。仓库包含 Windows 与 macOS 两套纯原生客户端，不需要 Node.js、WebView 或前端构建工具链。
+一个轻量、纯原生、无 WebView 的本机多 AI 平台配额监控工具，支持 **Codex** 与 **Antigravity**，在共享同一套 Rust 业务内核的基础上分别提供 Windows 11 与 macOS 26+ 原生客户端（并预留 Linux 扩展）。
 
-## 平台
+## 平台与技术架构
 
-| 平台 | 技术 | 形态 | 状态 |
+| 平台 | 技术栈 | 形态 | 状态 |
 | --- | --- | --- | --- |
-| Windows 10/11 x64 | Rust、Slint、windows-rs | 顶部状态条、无焦点悬浮预览浮窗、统一详情/设置面板、系统托盘 | 可开发与发布 |
-| macOS 15+（Apple Silicon） | Swift、SwiftUI、AppKit | 菜单栏状态项（带悬停详情提示）与弹出面板 | 可开发与发布 |
+| Windows 11 x64 | Rust、Slint、`windows-rs` | 顶部紧凑状态条、无焦点穿透悬浮卡、统一面板、系统托盘 | 可开发与发布 |
+| macOS 26.0+ (Apple Silicon) | Swift 6、SwiftUI (Liquid Glass)、UniFFI (`libai_gauge_ffi.a`) | 菜单栏状态项（悬停多行摘要）与 Liquid Glass 弹出面板 | 可开发与发布 |
+| Linux（扩展预留） | Rust、Slint、StatusNotifierItem / Wayland | 复用核心内核与共享 Slint UI，按需实现桌面窗口后端 | 架构已就绪 |
 
-两个客户端分别维护代码、配置和更新机制，但遵循相同的数据与安全边界：
-- **Codex**：优先读取本机 `codex app-server`，不可用时才在后端内存中使用 Codex OAuth 登录状态查询用量；
-- **Antigravity**：优先静默执行本机 `agy usage --json`，不可用时才在后端内存中读取 `~/.gemini/oauth_creds.json` 查询配额摘要与订阅层级（`Free` / `Plus` / `Pro` / `Ultra`）；
-- 认证凭据与 Token 不会进入 UI、配置、快照或日志。
+项目采用 **“Rust 统一内核 + 平台最优薄外壳”** 分层架构：
 
-## 功能
+- **业务与解析统一**：`crates/ai-gauge-core` 与 `crates/ai-gauge-os` 集中管理平台插件采集、并发调度退避、恢复通知与展示 ViewModel；
+- **Codex**：优先通过本机 `codex app-server` 读取，不可用时在内存中读取本机 Codex OAuth 登录状态查询用量；
+- **Antigravity**：优先静默执行本机 `agy usage --json`，不可用时在内存中读取 `~/.gemini/oauth_creds.json` 查询配额摘要与订阅层级；
+- **安全边界**：认证凭据与 Token 只存在于单次请求内存栈内，不会跨越 FFI 边界或进入 UI、配置、快照与日志。
 
-- **多平台监控与独立开关**：支持 Codex 与 Antigravity，设置页可单独手动开启或关闭任一平台（关闭后停止后台轮询并隐藏展示）
-- **5 小时与 7 天双窗口配额**：展示剩余比例、已用比例、重置时间（未激活的 100% 周期展示“待激活”）、套餐计划（如 `Plus` / `Pro` / `Ultra`）及附属详情（Codex 重置券 / Antigravity 其他模型组额度）
-- **顶部精简状态条 + 悬浮预览**：状态条以平台图标 + 最低剩余短板紧凑并排展示；Windows 鼠标悬停在状态条上方时自动弹出无焦点置顶悬浮卡展示完整 5h/7d 明细，macOS 菜单栏悬停显示多行详情提示
-- **独立刷新与故障退避**：各平台独立并发刷新、独立失败退避，互不阻塞
-- **额度恢复通知（Synology Chat）**：支持各平台独立记录 5h/7d 阈值等待与恢复提醒
-- **优雅降级与平滑迁移**：自动将旧版 `CodexGaugeNative` / `Codex Gauge Native` 配置、快照与自启项迁移至 `AIGauge` / `AI Gauge`
+## 功能特性
 
-## Windows 开发
+- **多平台监控与独立开关**：支持 Codex 与 Antigravity，可在设置页单独启停任一平台（关闭后立即停止后台轮询并隐藏展示）
+- **5 小时与 7 天双周期配额**：展示剩余比例、已用比例、重置时间（未开始周期显示“待激活”）、套餐层级及附属详情（Codex 重置券 / Antigravity 其他模型组额度）
+- **低干扰桌面交互**：Windows 11 提供 22px 顶部紧凑状态条与无焦点鼠标穿透悬浮预览；macOS 26+ 常驻菜单栏并原生适配 Liquid Glass 材质
+- **独立并发与指数退避**：各平台独立轮询与失败退避，某平台异常时保留上次成功快照并明确提示，互不阻塞
+- **额度恢复通知（Synology Chat）**：支持为 5h/7d 分别设置恢复阈值，额度回升后自动发送一次通知
 
-要求 Windows 10/11 与 Rust 1.85+：
+## 快速开始
+
+### 全工作区检查（Win / macOS / Linux 通用）
+
+要求安装 Rust 1.85+：
 
 ```powershell
-.\native-windows\scripts\dev.ps1
-.\native-windows\scripts\check.ps1
-.\native-windows\scripts\build.ps1
+# Windows 11
+.\scripts\check.ps1
 ```
-
-发布产物位于 `native-windows/dist/`。更多说明见 [native-windows/README.md](native-windows/README.md)。
-
-## macOS 开发
-
-要求 macOS 15+ 与 Xcode 26+：
 
 ```bash
-cd native-macos
-./scripts/build.sh
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+# macOS / Linux
+./scripts/check.sh
 ```
 
-也可以直接打开 `native-macos/CodexGaugeNative.xcodeproj`。更多说明见 [native-macos/README.md](native-macos/README.md)。
+### Windows 11 x64 开发与打包
+
+```powershell
+# 启动本地开发调试
+.\apps\windows\scripts\dev.ps1
+
+# 构建便携发布版 (apps/windows/dist/AI.Gauge_x64.portable.exe)
+.\apps\windows\scripts\build.ps1
+```
+
+### macOS 26.0+ 开发与打包
+
+要求 macOS 26.0+、Xcode 26+ 与 Rust `aarch64-apple-darwin` 目标：
+
+```bash
+rustup target add aarch64-apple-darwin
+./apps/macos/scripts/build.sh
+```
+
+也可以直接用 Xcode 打开 `apps/macos/AIGauge.xcodeproj`（Build Phase 会自动编译 `libai_gauge_ffi.a` 并刷新 Swift 绑定）。更多说明见 [macOS 本地安装指南](apps/macos/docs/LOCAL_XCODE_INSTALL.md)。
 
 ## 自动更新
 
-`v*.*.*` 标签会构建 Windows x64 与 macOS ARM64，更新源地址继续沿用 `ydfk/codex-gauge` 发布流。完整配置见 [发布说明](docs/RELEASE.md)和 [macOS GitHub Actions 配置指南](native-macos/docs/GITHUB_ACTIONS_RELEASE.md)。
+推送 `v*.*.*` 标签后，工作流会分别构建 Windows x64 便携 EXE（Minisign 校验 `latest.json`）与 macOS ARM64 公证 DMG（Sparkle `appcast.xml`）并发布至 `ydfk/ai-gauge` GitHub Releases。完整配置见 [发布说明](docs/RELEASE.md) 与 [macOS GitHub Actions 配置指南](apps/macos/docs/GITHUB_ACTIONS_RELEASE.md)。
 
-## 安全
-
-- 不保存 `access_token`、`refresh_token`、Cookie 或完整 `auth.json` / `oauth_creds.json`
-- 不把认证字段传给 UI 或日志
-- 不上传用量、配置、快照或诊断数据
-- 不抓取网页或浏览器 Cookie
-- 不调用重置次数消耗接口
-
-详见 [安全说明](docs/SECURITY.md)。
-
-## 目录
+## 仓库目录
 
 ```text
-codex-gauge/
-├─ native-windows/          # Rust + Slint + windows-rs
-├─ native-macos/            # SwiftUI + AppKit + Sparkle
+ai-gauge/
+├─ crates/
+│  ├─ ai-gauge-os/          # 跨平台标准目录、无窗/PATH 子进程、CLI 探测与自启
+│  ├─ ai-gauge-core/        # 插件化采集、轮询退避、通知状态机、存储与 ViewModel
+│  ├─ ai-gauge-ffi/         # UniFFI 桥接层（编译为 macOS 静态库与 Swift 绑定）
+│  └─ ai-gauge-ui-slint/    # Windows 11 与 Linux 共享 Slint 界面与桥接层
+├─ apps/
+│  ├─ windows/              # Windows 11 x64 极薄宿主与 Minisign 自更新器
+│  ├─ macos/                # macOS 26+ SwiftUI Liquid Glass 极薄宿主
+│  └─ linux/                # Linux 桌面宿主扩展预留
+├─ tools/sign-update/       # Minisign 更新签名与密钥生成工具
 ├─ tests/fixtures/          # 跨端共享脱敏测试夹具
-├─ .github/workflows/       # Windows x64 与 macOS ARM64 发布
-├─ docs/                    # 设计、安全与发布说明
-├─ README.md
-├─ RELEASE.md
-└─ SECURITY.md
+├─ scripts/                 # 跨平台检查脚本
+└─ docs/                    # 架构规划、设计、安全与发布说明
 ```
 
 ## License

@@ -1,14 +1,14 @@
 # Release
 
-Windows 与 macOS 使用独立的原生构建和更新链路。版本遵循 SemVer，两套更新清单不可互换。
+Windows 与 macOS 共用 Rust 核心，但使用各自平台原生的打包、签名与更新链路。版本遵循 SemVer，两套更新清单不可互换。
 
-## Windows x64
+## Windows 11 x64
 
 本地检查与构建：
 
 ```powershell
-.\native-windows\scripts\check.ps1
-.\native-windows\scripts\build.ps1
+.\scripts\check.ps1
+.\apps\windows\scripts\build.ps1
 ```
 
 推送 `v*.*.*` 标签会触发 `.github/workflows/release.yml`：
@@ -18,53 +18,36 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-应用内更新签名为可选配置：
+应用内更新签名为可选配置（同时兼容 `WINDOWS_*` 与历史 `NATIVE_WINDOWS_*` 变量名）：
 
 | 类型 | 名称 | 用途 |
 | --- | --- | --- |
-| Secret | `NATIVE_WINDOWS_SIGNING_PRIVATE_KEY` | 完整 Minisign 私钥内容 |
-| Secret | `NATIVE_WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥密码；无密码时可留空 |
-| Variable 或 Secret | `NATIVE_WINDOWS_UPDATER_PUBKEY` | 编译进客户端的 Minisign 公钥 |
+| Secret | `WINDOWS_SIGNING_PRIVATE_KEY` | 完整 Minisign 私钥内容 |
+| Secret | `WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD` | 私钥密码；无密码时可留空 |
+| Variable 或 Secret | `WINDOWS_UPDATER_PUBKEY` | 编译进客户端的 Minisign 公钥 |
 
 可使用仓库内工具生成无密码密钥对：
 
 ```powershell
-$keyDir = Join-Path $env:USERPROFILE ".codex-gauge\signing"
+$keyDir = Join-Path $env:USERPROFILE ".ai-gauge\signing"
 New-Item -ItemType Directory -Force $keyDir | Out-Null
-cargo run --manifest-path native-windows/tools/sign-update/Cargo.toml `
-  --example generate-key --release --locked -- `
+cargo run --package sign-update --example generate-key --release --locked -- `
   "$keyDir\windows-updater.key" "$keyDir\windows-updater.pub"
 ```
 
-无密码密钥只需配置一个 Secret 和一个 Repository Variable：
-
-```powershell
-Get-Content "$keyDir\windows-updater.key" -Raw |
-  gh secret set NATIVE_WINDOWS_SIGNING_PRIVATE_KEY
-
-$publicKey = Get-Content "$keyDir\windows-updater.pub" |
-  Where-Object { $_ -and $_ -notmatch '^untrusted comment:' } |
-  Select-Object -First 1
-gh variable set NATIVE_WINDOWS_UPDATER_PUBKEY --body $publicKey
-```
-
-`NATIVE_WINDOWS_SIGNING_PRIVATE_KEY_PASSWORD` 无需创建。私钥不得提交到仓库，并应离线备份；丢失私钥后，已安装客户端无法验证使用新密钥签发的更新。
-
 未配置签名时，工作流仍会构建并发布 Windows x64 便携 EXE，但不会生成 `.sig` 和 `latest.json`，应用内更新暂不可用。
 
-配置完整时，工作流使用仓库内的纯 Rust 签名工具并发布：
+配置完整时，工作流使用 `tools/sign-update` 签名并发布：
 
-- `Codex.Gauge.Native_<version>_x64.portable.exe`
+- `AI.Gauge_<version>_x64.portable.exe`
 - 对应 `.sig`
 - `latest.json`
 
 GitHub 最新正式 Release 保存更新清单。客户端通过 `releases/latest/download/latest.json` 检查更新，并只安装签名验证通过的 `windows-x86_64` 资产。
 
-构建 job 与 Release job 已分离。Windows 与 macOS 分别上传独立 artifact，再由统一 Release job 发布到同一个版本。
+## macOS 26.0+ (ARM64)
 
-## macOS
-
-macOS job 仅构建 Apple Silicon `arm64`，生成带 Applications 快捷方式的 DMG。工作流使用 Developer ID Application 签名、Apple `notarytool` 公证并装订 DMG，再用 Sparkle Ed25519 私钥生成 `appcast.xml`。
+macOS job 仅构建 Apple Silicon `arm64`，先编译 `libai_gauge_ffi.a` 静态库并生成 Swift 绑定，再归档生成带 Applications 快捷方式的 DMG。工作流使用 Developer ID Application 签名、Apple `notarytool` 公证并装订 DMG，再用 Sparkle Ed25519 私钥生成 `appcast.xml`。
 
 macOS 发布要求以下 GitHub Actions 配置：
 
@@ -81,10 +64,10 @@ macOS 发布要求以下 GitHub Actions 配置：
 
 工作流生成：
 
-- `Codex-Gauge-Native-<version>-macOS-arm64.dmg`
+- `AI-Gauge-<version>-macOS-arm64.dmg`
 - `appcast.xml`
 
-第一次注册 Apple Developer Program 后的证书、公证、Sparkle 与 GitHub 配置步骤见 [macOS GitHub Actions 发布配置指南](../native-macos/docs/GITHUB_ACTIONS_RELEASE.md)。实现与验收边界见 [macOS 发布说明](../native-macos/docs/RELEASE.md)。
+详细配置步骤见 [macOS GitHub Actions 发布配置指南](../apps/macos/docs/GITHUB_ACTIONS_RELEASE.md)。实现与验收边界见 [macOS 发布说明](../apps/macos/docs/RELEASE.md)。
 
 ## 发布验收
 

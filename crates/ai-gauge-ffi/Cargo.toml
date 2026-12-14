@@ -1,0 +1,25 @@
+[package]
+name = "ai-gauge-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
+
+[dependencies]
+ai-gauge-core = { path = "../ai-gauge-core" }
+uniffi.workspace = true
+
+[dev-dependencies]
+ai-gauge-os = { path = "../ai-gauge-os" }
+tempfile.workspace = true
