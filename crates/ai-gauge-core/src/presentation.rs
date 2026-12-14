@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{Local, TimeZone};
 
 use crate::{
-    config::{AppConfig, DisplayMode},
+    config::{AppConfig, DisplayMode, ProviderItemConfig},
     model::{
         format_plan_name, ExtraDetailItem, ProviderId, ProviderSnapshot, RemainingLevel,
         ResetCreditItem, SnapshotSource, SnapshotStatus, UsageWindow,
@@ -115,12 +115,13 @@ pub fn build_dashboard_view_model(
 
     DashboardViewModel {
         menu_bar_title: menu_bar_title(config.desktop.macos.menu_bar_display, &enabled, snapshots),
-        tray_tooltip: tray_tooltip(&enabled, snapshots),
+        tray_tooltip: tray_tooltip(config, &enabled, snapshots),
         top_metrics: top_metrics(&enabled, snapshots),
         provider_tabs: provider_tabs(&enabled, config.active_provider, snapshots),
-        hover_items: hover_items(&enabled, snapshots),
+        hover_items: hover_items(config, &enabled, snapshots),
         active_detail: provider_detail(
             config.active_provider,
+            config.provider_config(config.active_provider),
             active_snapshot,
             enabled_count,
             override_status,
@@ -129,6 +130,22 @@ pub fn build_dashboard_view_model(
         has_enabled_providers: enabled_count > 0,
         is_refreshing: !refreshing_providers.is_empty(),
     }
+}
+
+/// 解析最终展示的订阅层级：优先采用采集器自动识别的结果，缺失时回退到手动标注，均无则返回空字符串
+pub fn effective_plan_text(
+    snapshot: Option<&ProviderSnapshot>,
+    item_config: &ProviderItemConfig,
+) -> String {
+    snapshot
+        .and_then(|value| value.plan_type.as_deref())
+        .map(format_plan_name)
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            let override_plan = format_plan_name(&item_config.plan_override);
+            (!override_plan.is_empty()).then_some(override_plan)
+        })
+        .unwrap_or_default()
 }
 
 pub fn menu_bar_title(
@@ -154,6 +171,7 @@ pub fn menu_bar_title(
 }
 
 pub fn tray_tooltip(
+    config: &AppConfig,
     enabled: &[ProviderId],
     snapshots: &BTreeMap<ProviderId, ProviderSnapshot>,
 ) -> String {
@@ -193,13 +211,12 @@ pub fn tray_tooltip(
                 .and_then(|w| w.remaining_percent),
         );
         let seven_reset = window_reset_text(*provider, snapshot.secondary_window.as_ref());
-        let plan = snapshot
-            .plan_type
-            .as_deref()
-            .map(format_plan_name)
-            .filter(|v| !v.is_empty())
-            .map(|p| format!(" [{p}]"))
-            .unwrap_or_default();
+        let plan_value = effective_plan_text(Some(snapshot), config.provider_config(*provider));
+        let plan = if plan_value.is_empty() {
+            String::new()
+        } else {
+            format!(" [{plan_value}]")
+        };
         lines.push(format!(
             "{}{plan}: {five} · 7d {seven_pct} ({seven_reset})",
             provider.display_name()
@@ -257,6 +274,7 @@ pub fn provider_tabs(
 }
 
 pub fn hover_items(
+    config: &AppConfig,
     enabled: &[ProviderId],
     snapshots: &BTreeMap<ProviderId, ProviderSnapshot>,
 ) -> Vec<HoverProviderVM> {
@@ -291,12 +309,7 @@ pub fn hover_items(
 
             HoverProviderVM {
                 name: provider.display_name().to_string(),
-                plan_text: snapshot
-                    .plan_type
-                    .as_deref()
-                    .map(format_plan_name)
-                    .filter(|value| !value.is_empty())
-                    .unwrap_or_else(|| "未知".to_string()),
+                plan_text: effective_plan_text(Some(snapshot), config.provider_config(*provider)),
                 status_text: status_text_for(*provider, &snapshot.status, has_usage),
                 has_usage,
                 five_text: if five_unlimited {
@@ -327,6 +340,7 @@ pub fn hover_items(
 
 pub fn provider_detail(
     provider: ProviderId,
+    item_config: &ProviderItemConfig,
     snapshot: Option<&ProviderSnapshot>,
     enabled_count: usize,
     override_status: Option<&str>,
@@ -412,12 +426,7 @@ pub fn provider_detail(
         ProviderId::Antigravity => "未检测到 Antigravity (agy) 登录   打开终端登录".to_string(),
     };
 
-    let plan_text = current
-        .plan_type
-        .as_deref()
-        .map(format_plan_name)
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "未知".to_string());
+    let plan_text = effective_plan_text(snapshot, item_config);
 
     let five_pct = five.and_then(|value| value.remaining_percent);
     let seven_pct = seven.and_then(|value| value.remaining_percent);
@@ -667,12 +676,66 @@ mod tests {
                 .collect(),
         });
 
-        let detail = provider_detail(ProviderId::Codex, Some(&value), 1, None);
+        let detail = provider_detail(
+            ProviderId::Codex,
+            &ProviderItemConfig::default_for(ProviderId::Codex),
+            Some(&value),
+            1,
+            None,
+        );
         assert!(detail.five_unlimited);
         assert_eq!(detail.five_remaining_text, "无限");
         assert_eq!(detail.extra_fact_value, "4");
         assert_eq!(detail.detail_section_title, "重置券明细 · 共 4 张");
         assert_eq!(detail.detail_items.len(), 4);
         assert_eq!(detail.detail_items[0].title, "完整重置（5h + 7d）");
+    }
+
+    #[test]
+    fn plan_text_prefers_auto_detected_then_manual_override_and_omits_unknown() {
+        let mut config = AppConfig {
+            active_provider: ProviderId::Antigravity,
+            ..Default::default()
+        };
+        config.providers.codex.enabled = false;
+
+        let mut antigravity_snapshot = ProviderSnapshot::empty_for(
+            ProviderId::Antigravity,
+            SnapshotSource::AgyCli,
+            SnapshotStatus::Ok,
+        );
+        antigravity_snapshot.primary_window = Some(UsageWindow {
+            name: "5h".to_string(),
+            used_percent: Some(10.0),
+            remaining_percent: Some(90.0),
+            reset_at: Some(1_790_000_000),
+            window_duration_seconds: Some(18_000),
+        });
+
+        let mut snapshots = BTreeMap::new();
+        snapshots.insert(ProviderId::Antigravity, antigravity_snapshot.clone());
+        let empty_set = BTreeSet::new();
+        let empty_msgs = BTreeMap::new();
+
+        // 1. 自动无值且手动为空：详情、悬浮卡均为空字符串，托盘提示不带 [未知]
+        let vm1 = build_dashboard_view_model(&config, &snapshots, &empty_set, &empty_msgs, "0.2.0");
+        assert_eq!(vm1.active_detail.plan_text, "");
+        assert_eq!(vm1.hover_items[0].plan_text, "");
+        assert!(!vm1.tray_tooltip.contains('['));
+
+        // 2. 自动无值且手动标注为 Pro：详情、悬浮卡、托盘提示均展示 Pro
+        config.providers.antigravity.plan_override = "Pro".to_string();
+        let vm2 = build_dashboard_view_model(&config, &snapshots, &empty_set, &empty_msgs, "0.2.0");
+        assert_eq!(vm2.active_detail.plan_text, "Pro");
+        assert_eq!(vm2.hover_items[0].plan_text, "Pro");
+        assert!(vm2.tray_tooltip.contains("Antigravity [Pro]:"));
+
+        // 3. 自动检测到 Ultra 时覆盖手动标注 Pro
+        antigravity_snapshot.plan_type = Some("Google AI Ultra".to_string());
+        snapshots.insert(ProviderId::Antigravity, antigravity_snapshot);
+        let vm3 = build_dashboard_view_model(&config, &snapshots, &empty_set, &empty_msgs, "0.2.0");
+        assert_eq!(vm3.active_detail.plan_text, "Ultra");
+        assert_eq!(vm3.hover_items[0].plan_text, "Ultra");
+        assert!(vm3.tray_tooltip.contains("Antigravity [Ultra]:"));
     }
 }

@@ -383,7 +383,7 @@ mod tests {
             ]
         });
 
-        let snapshot = parse_quota_summary(&value, SnapshotSource::OAuthApi);
+        let snapshot = parse_quota_summary(&value, SnapshotSource::AgyCli);
         assert_eq!(
             snapshot.primary_window.unwrap().remaining_percent,
             Some(35.0)

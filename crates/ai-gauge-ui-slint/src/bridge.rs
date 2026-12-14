@@ -146,13 +146,7 @@ impl UiBridge {
             );
             panel.set_gemini_enabled(config.providers.antigravity.enabled);
             panel.set_gemini_command(config.providers.antigravity.command.clone().into());
-            panel.set_gemini_source(
-                match config.providers.antigravity.preferred_source {
-                    SourcePreference::Primary => "cli",
-                    SourcePreference::Fallback => "api",
-                }
-                .into(),
-            );
+            panel.set_gemini_plan(config.providers.antigravity.plan_override.clone().into());
             panel.set_notification_enabled(config.quota_notification.enabled);
             panel.set_notification_bot_url(config.quota_notification.bot_url.clone().into());
             panel.set_notification_user_id(config.quota_notification.user_id.clone().into());

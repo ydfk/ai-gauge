@@ -297,7 +297,7 @@ export component PanelWindow inherits Window {
     in-out property <string> provider: "app-server";
     in-out property <bool> gemini-enabled: true;
     in-out property <string> gemini-command: "agy";
-    in-out property <string> gemini-source: "cli";
+    in-out property <string> gemini-plan: "";
     in-out property <bool> update-on-start;
     in-out property <string> update-endpoint;
     in-out property <bool> notification-enabled: false;
@@ -554,11 +554,15 @@ export component PanelWindow inherits Window {
                 border-width: 1px;
                 border-color: #ffffff16;
 
-                FactCell { x: 0px; width: parent.width / 3; height: parent.height; label: root.data.extra-fact-label; value: root.data.extra-fact-value; }
-                Rectangle { x: parent.width / 3; y: 11px; width: 1px; height: 36px; background: #ffffff18; }
-                FactCell { x: parent.width / 3; width: parent.width / 3; height: parent.height; label: "当前计划"; value: root.data.plan-text; }
-                Rectangle { x: parent.width * 2 / 3; y: 11px; width: 1px; height: 36px; background: #ffffff18; }
-                FactCell { x: parent.width * 2 / 3; width: parent.width / 3; height: parent.height; label: "数据来源"; value: root.data.source-text; }
+                if root.data.plan-text != "": FactCell { x: 0px; width: parent.width / 3; height: parent.height; label: root.data.extra-fact-label; value: root.data.extra-fact-value; }
+                if root.data.plan-text != "": Rectangle { x: parent.width / 3; y: 11px; width: 1px; height: 36px; background: #ffffff18; }
+                if root.data.plan-text != "": FactCell { x: parent.width / 3; width: parent.width / 3; height: parent.height; label: "当前计划"; value: root.data.plan-text; }
+                if root.data.plan-text != "": Rectangle { x: parent.width * 2 / 3; y: 11px; width: 1px; height: 36px; background: #ffffff18; }
+                if root.data.plan-text != "": FactCell { x: parent.width * 2 / 3; width: parent.width / 3; height: parent.height; label: "数据来源"; value: root.data.source-text; }
+
+                if root.data.plan-text == "": FactCell { x: 0px; width: parent.width / 2; height: parent.height; label: root.data.extra-fact-label; value: root.data.extra-fact-value; }
+                if root.data.plan-text == "": Rectangle { x: parent.width / 2; y: 11px; width: 1px; height: 36px; background: #ffffff18; }
+                if root.data.plan-text == "": FactCell { x: parent.width / 2; width: parent.width / 2; height: parent.height; label: "数据来源"; value: root.data.source-text; }
             }
 
             if root.data.credit-items.length > 0: Text {
@@ -631,12 +635,12 @@ export component PanelWindow inherits Window {
         width: parent.width;
         height: parent.height - 76px;
         content-width: self.width;
-        content-height: 1500px;
+        content-height: 1512px;
         horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
 
         Rectangle {
             width: 376px;
-            height: 1500px;
+            height: 1512px;
             background: transparent;
 
             SectionTitle { x: 16px; y: 12px; text: "顶部状态条"; }
@@ -709,7 +713,7 @@ export component PanelWindow inherits Window {
 
             SectionTitle { x: 16px; y: 426px; text: "ANTIGRAVITY"; }
             Rectangle {
-                x: 14px; y: 448px; width: parent.width - 28px; height: 168px;
+                x: 14px; y: 448px; width: parent.width - 28px; height: 180px;
                 border-radius: 14px; border-width: 1px; border-color: #ffffff16; background: #ffffff06;
 
                 ToggleRow {
@@ -727,18 +731,21 @@ export component PanelWindow inherits Window {
                     accepted => { root.settings-changed(); }
                 }
                 Hairline { x: 12px; y: 110px; width: parent.width - 24px; }
-                FieldLabel { x: 12px; y: 126px; text: "优先查询方式"; }
+                FieldLabel { x: 12px; y: 118px; text: "订阅类型（自动检测优先）"; }
                 Rectangle {
-                    x: parent.width - 190px; y: 119px; width: 178px; height: 32px;
+                    x: 12px; y: 136px; width: parent.width - 24px; height: 32px;
                     border-radius: 9px; border-width: 1px; border-color: #ffffff18; background: #090d1226;
-                    SegmentButton { x: 2px; y: 2px; width: (parent.width - 4px) / 2; label: "AGY CLI"; selected: root.gemini-source == "cli"; clicked => { root.gemini-source = "cli"; root.settings-changed(); } }
-                    SegmentButton { x: 2px + (parent.width - 4px) / 2; y: 2px; width: (parent.width - 4px) / 2; label: "OAuth API"; selected: root.gemini-source == "api"; clicked => { root.gemini-source = "api"; root.settings-changed(); } }
+                    SegmentButton { x: 2px; y: 2px; width: (parent.width - 4px) / 5; label: "自动"; selected: root.gemini-plan == ""; clicked => { root.gemini-plan = ""; root.settings-changed(); } }
+                    SegmentButton { x: 2px + (parent.width - 4px) / 5; y: 2px; width: (parent.width - 4px) / 5; label: "Free"; selected: root.gemini-plan == "Free"; clicked => { root.gemini-plan = "Free"; root.settings-changed(); } }
+                    SegmentButton { x: 2px + (parent.width - 4px) * 2 / 5; y: 2px; width: (parent.width - 4px) / 5; label: "Plus"; selected: root.gemini-plan == "Plus"; clicked => { root.gemini-plan = "Plus"; root.settings-changed(); } }
+                    SegmentButton { x: 2px + (parent.width - 4px) * 3 / 5; y: 2px; width: (parent.width - 4px) / 5; label: "Pro"; selected: root.gemini-plan == "Pro"; clicked => { root.gemini-plan = "Pro"; root.settings-changed(); } }
+                    SegmentButton { x: 2px + (parent.width - 4px) * 4 / 5; y: 2px; width: (parent.width - 4px) / 5; label: "Ultra"; selected: root.gemini-plan == "Ultra"; clicked => { root.gemini-plan = "Ultra"; root.settings-changed(); } }
                 }
             }
 
-            SectionTitle { x: 16px; y: 634px; text: root.desktop-section-title; }
+            SectionTitle { x: 16px; y: 646px; text: root.desktop-section-title; }
             Rectangle {
-                x: 14px; y: 656px; width: parent.width - 28px; height: 196px;
+                x: 14px; y: 668px; width: parent.width - 28px; height: 196px;
                 border-radius: 14px; border-width: 1px; border-color: #ffffff16; background: #ffffff06;
 
                 ToggleRow { x: 12px; y: 4px; width: parent.width - 24px; label: "启动时显示顶部状态条"; checked <=> root.show-top; changed(value) => { root.show-top = value; root.settings-changed(); } }
@@ -749,9 +756,9 @@ export component PanelWindow inherits Window {
                 GlassSlider { x: 112px; y: 151px; width: parent.width - 124px; minimum: 68; maximum: 100; value <=> root.panel-opacity; changed(value) => { root.panel-opacity = value; root.settings-changed(); } }
             }
 
-            SectionTitle { x: 16px; y: 870px; text: "额度恢复通知 · SYNOLOGY CHAT"; }
+            SectionTitle { x: 16px; y: 882px; text: "额度恢复通知 · SYNOLOGY CHAT"; }
             Rectangle {
-                x: 14px; y: 892px; width: parent.width - 28px; height: 386px;
+                x: 14px; y: 904px; width: parent.width - 28px; height: 386px;
                 border-radius: 14px; border-width: 1px; border-color: #ffffff16; background: #ffffff06;
                 ToggleRow {
                     x: 12px; y: 2px; width: parent.width - 24px; label: "启用恢复通知";
@@ -806,9 +813,9 @@ export component PanelWindow inherits Window {
                 }
             }
 
-            SectionTitle { x: 16px; y: 1296px; text: "更新"; }
+            SectionTitle { x: 16px; y: 1308px; text: "更新"; }
             Rectangle {
-                x: 14px; y: 1318px; width: parent.width - 28px; height: 164px;
+                x: 14px; y: 1330px; width: parent.width - 28px; height: 164px;
                 border-radius: 14px; border-width: 1px; border-color: #ffffff16; background: #ffffff06;
 
                 ToggleRow { x: 12px; y: 2px; width: parent.width - 24px; label: "启动时检查更新"; checked <=> root.update-on-start; changed(value) => { root.update-on-start = value; root.settings-changed(); } }

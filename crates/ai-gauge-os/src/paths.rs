@@ -109,27 +109,6 @@ pub fn resolve_codex_auth_path_from(codex_home: Option<PathBuf>, home: Option<Pa
         })
 }
 
-/// 解析本机 Antigravity / Gemini `oauth_creds.json` 路径
-pub fn resolve_gemini_oauth_path() -> PathBuf {
-    resolve_gemini_oauth_path_from(
-        std::env::var_os("GEMINI_CLI_HOME").map(PathBuf::from),
-        dirs::home_dir(),
-    )
-}
-
-pub fn resolve_gemini_oauth_path_from(
-    gemini_home: Option<PathBuf>,
-    home: Option<PathBuf>,
-) -> PathBuf {
-    gemini_home
-        .filter(|path| !path.as_os_str().is_empty())
-        .map(|path| path.join("oauth_creds.json"))
-        .unwrap_or_else(|| {
-            home.unwrap_or_else(|| PathBuf::from("."))
-                .join(".gemini/oauth_creds.json")
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,13 +164,6 @@ mod tests {
                 Some(PathBuf::from("/home/demo")),
             ),
             PathBuf::from("/custom/codex/auth.json")
-        );
-        assert_eq!(
-            resolve_gemini_oauth_path_from(
-                Some(PathBuf::from("/custom/gemini")),
-                Some(PathBuf::from("/home/demo")),
-            ),
-            PathBuf::from("/custom/gemini/oauth_creds.json")
         );
     }
 }

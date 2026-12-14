@@ -87,13 +87,21 @@ struct SettingsPanel: View {
 
                     Divider()
 
-                    settingRow("优先查询方式") {
-                        Picker("", selection: model.binding(for: \.antigravity.preferredSource)) {
-                            Text("AGY CLI").tag(FfiSourcePreference.primary)
-                            Text("OAuth API").tag(FfiSourcePreference.fallback)
+                    VStack(alignment: .leading, spacing: 6) {
+                        settingRow("订阅类型") {
+                            Picker("", selection: model.binding(for: \.antigravity.planOverride)) {
+                                Text("自动检测").tag("")
+                                Text("Free").tag("Free")
+                                Text("Plus").tag("Plus")
+                                Text("Pro").tag("Pro")
+                                Text("Ultra").tag("Ultra")
+                            }
+                            .labelsHidden()
+                            .frame(width: 164)
                         }
-                        .labelsHidden()
-                        .frame(width: 164)
+                        Text("自动检测优先，CLI 未返回时使用手动标注")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
 

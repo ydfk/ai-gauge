@@ -259,6 +259,7 @@ pub struct FfiProviderItemConfig {
     pub enabled: bool,
     pub command: String,
     pub preferred_source: FfiSourcePreference,
+    pub plan_override: String,
 }
 
 impl From<ProviderItemConfig> for FfiProviderItemConfig {
@@ -267,6 +268,7 @@ impl From<ProviderItemConfig> for FfiProviderItemConfig {
             enabled: value.enabled,
             command: value.command,
             preferred_source: value.preferred_source.into(),
+            plan_override: value.plan_override,
         }
     }
 }
@@ -277,6 +279,7 @@ impl From<FfiProviderItemConfig> for ProviderItemConfig {
             enabled: value.enabled,
             command: value.command,
             preferred_source: value.preferred_source.into(),
+            plan_override: value.plan_override,
         }
     }
 }
@@ -460,10 +463,12 @@ mod tests {
 
         let mut updated = snap.config;
         updated.menu_bar_display = FfiDisplayMode::IconOnly;
+        updated.antigravity.plan_override = "pro".to_string();
         handle.update_config(updated);
-        assert_eq!(
-            handle.current_state().config.menu_bar_display,
-            FfiDisplayMode::IconOnly
-        );
+        let latest = handle.current_state();
+        assert_eq!(latest.config.menu_bar_display, FfiDisplayMode::IconOnly);
+        assert_eq!(latest.config.antigravity.plan_override, "Pro");
+        handle.select_provider(FfiProviderId::Antigravity);
+        assert_eq!(handle.current_state().vm.active_detail.plan_text, "Pro");
     }
 }

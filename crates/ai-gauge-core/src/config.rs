@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    model::{ProviderId, SourcePreference},
+    model::{format_plan_name, ProviderId, SourcePreference},
     notifications::NotificationConfig,
 };
 
@@ -45,6 +45,8 @@ pub struct ProviderItemConfig {
     pub enabled: bool,
     pub command: String,
     pub preferred_source: SourcePreference,
+    #[serde(default)]
+    pub plan_override: String,
 }
 
 impl Default for ProviderItemConfig {
@@ -53,6 +55,7 @@ impl Default for ProviderItemConfig {
             enabled: true,
             command: String::new(),
             preferred_source: SourcePreference::Primary,
+            plan_override: String::new(),
         }
     }
 }
@@ -64,11 +67,13 @@ impl ProviderItemConfig {
                 enabled: true,
                 command: "codex".to_string(),
                 preferred_source: SourcePreference::Primary,
+                plan_override: String::new(),
             },
             ProviderId::Antigravity => Self {
                 enabled: true,
                 command: "agy".to_string(),
                 preferred_source: SourcePreference::Primary,
+                plan_override: String::new(),
             },
         }
     }
@@ -211,6 +216,10 @@ impl AppConfig {
 
         normalize_command(&mut self.providers.codex.command, "codex");
         normalize_command(&mut self.providers.antigravity.command, "agy");
+        normalize_plan_override(&mut self.providers.codex.plan_override);
+        normalize_plan_override(&mut self.providers.antigravity.plan_override);
+        // Antigravity 仅使用本机 AGY CLI 采集，不再提供旧版 OAuth API 数据源切换
+        self.providers.antigravity.preferred_source = SourcePreference::Primary;
 
         let enabled = self.enabled_providers();
         if !enabled.is_empty() && !enabled.contains(&self.active_provider) {
@@ -265,6 +274,15 @@ fn normalize_command(command: &mut String, default_value: &str) {
     }
 }
 
+fn normalize_plan_override(plan: &mut String) {
+    let trimmed = plan.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") || trimmed == "自动" {
+        plan.clear();
+    } else {
+        *plan = format_plan_name(trimmed);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,5 +333,26 @@ mod tests {
             SourcePreference::Primary
         );
         assert_eq!(config.providers.antigravity.command, "custom-agy");
+    }
+
+    #[test]
+    fn normalizes_plan_override_and_forces_antigravity_cli_source() {
+        let mut config = AppConfig::default();
+        config.providers.antigravity.preferred_source = SourcePreference::Fallback;
+        config.providers.antigravity.plan_override = " pro ".to_string();
+        config.providers.codex.plan_override = "auto".to_string();
+
+        config.normalize();
+
+        assert_eq!(
+            config.providers.antigravity.preferred_source,
+            SourcePreference::Primary
+        );
+        assert_eq!(config.providers.antigravity.plan_override, "Pro");
+        assert_eq!(config.providers.codex.plan_override, "");
+
+        config.providers.antigravity.plan_override = "自动".to_string();
+        config.normalize();
+        assert_eq!(config.providers.antigravity.plan_override, "");
     }
 }

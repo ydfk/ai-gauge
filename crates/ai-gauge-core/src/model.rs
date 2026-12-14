@@ -168,6 +168,7 @@ pub enum SnapshotSource {
     AuthJson,
     AppServer,
     AgyCli,
+    /// 保留用于反序列化历史 `state.json`，不再产生新的 OAuth API 快照
     #[serde(rename = "oauth-api")]
     OAuthApi,
 }

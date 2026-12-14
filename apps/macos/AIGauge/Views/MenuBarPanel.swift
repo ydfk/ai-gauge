@@ -237,8 +237,10 @@ private struct UsageOverview: View {
     private var facts: some View {
         HStack(spacing: 0) {
             FactCell(title: detail.extraFactLabel, value: detail.extraFactValue)
-            Divider().frame(height: 34)
-            FactCell(title: "当前计划", value: detail.planText)
+            if !detail.planText.isEmpty {
+                Divider().frame(height: 34)
+                FactCell(title: "当前计划", value: detail.planText)
+            }
             Divider().frame(height: 34)
             FactCell(title: "数据来源", value: detail.sourceText)
         }

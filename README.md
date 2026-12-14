@@ -18,7 +18,7 @@
 
 - **业务与解析统一**：`crates/ai-gauge-core` 与 `crates/ai-gauge-os` 集中管理平台插件采集、并发调度退避、恢复通知与展示 ViewModel；
 - **Codex**：优先通过本机 `codex app-server` 读取，不可用时在内存中读取本机 Codex OAuth 登录状态查询用量；
-- **Antigravity**：优先静默执行本机 `agy usage --json`，不可用时在内存中读取 `~/.gemini/oauth_creds.json` 查询配额摘要与订阅层级；
+- **Antigravity**：静默执行本机 `agy usage --json` 查询各模型组配额摘要，支持自动识别订阅层级并在未返回时可选设置手动标注；
 - **安全边界**：认证凭据与 Token 只存在于单次请求内存栈内，不会跨越 FFI 边界或进入 UI、配置、快照与日志。
 
 ## 功能特性

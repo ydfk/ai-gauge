@@ -356,12 +356,8 @@ fn save_settings(window: &PanelWindow, bridge: &UiBridge, runtime: &AppRuntime) 
 
     config.providers.antigravity.enabled = window.get_gemini_enabled();
     config.providers.antigravity.command = window.get_gemini_command().trim().to_string();
-    config.providers.antigravity.preferred_source =
-        if window.get_gemini_source().eq_ignore_ascii_case("api") {
-            SourcePreference::Fallback
-        } else {
-            SourcePreference::Primary
-        };
+    config.providers.antigravity.preferred_source = SourcePreference::Primary;
+    config.providers.antigravity.plan_override = window.get_gemini_plan().trim().to_string();
 
     config.update.check_on_startup = window.get_update_on_start();
     config.update.endpoint = window.get_update_endpoint().trim().to_string();
