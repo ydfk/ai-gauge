@@ -2,6 +2,7 @@
 .env.*
 *.log
 *.tmp
+*.pdb
 notarization-log.json
 notarytool-submit.json
 
@@ -12,4 +13,15 @@ plan.md
 .idea/
 .history/
 node_modules
+/target/
+/dist/
 dist/
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+apps/macos/Config/Local.xcconfig
+apps/macos/Generated/
+apps/macos/build/
+证书记录.txt

@@ -1,0 +1,25 @@
+* text=auto eol=lf
+
+# Rust / Swift / Slint / Xcode / 配置文件强制 LF
+*.rs text eol=lf
+*.swift text eol=lf
+*.slint text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.sh text eol=lf
+*.xcconfig text eol=lf
+*.plist text eol=lf
+*.pbxproj text eol=lf
+*.h text eol=lf
+*.modulemap text eol=lf
+
+# Windows PowerShell 与批处理脚本保持 CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+
+# 二进制资源
+*.png binary
+*.ico binary
