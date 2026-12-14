@@ -34,10 +34,27 @@ pub fn parse_app_server_snapshot(account: Option<&Value>, rate_limits: &Value) -
     snapshot.credits = root
         .get("rateLimitResetCredits")
         .and_then(auth_json::parse_reset_credits);
+    if snapshot
+        .rate_limit_reached_type
+        .as_deref()
+        .is_some_and(|kind| !kind.trim().is_empty())
+    {
+        fill_exhausted_window(&mut snapshot.primary_window);
+        fill_exhausted_window(&mut snapshot.secondary_window);
+    }
     if snapshot.primary_window.is_none() && snapshot.secondary_window.is_none() {
         snapshot.status = SnapshotStatus::RequestFailed;
     }
     snapshot
+}
+
+fn fill_exhausted_window(window: &mut Option<UsageWindow>) {
+    if let Some(window) = window.as_mut() {
+        if window.remaining_percent.is_none() {
+            window.remaining_percent = Some(0.0);
+            window.used_percent = Some(100.0);
+        }
+    }
 }
 
 pub fn parse_rate_limits(value: &Value) -> ParsedRateLimits {
@@ -108,15 +125,38 @@ fn parse_usage_window(value: &Value) -> Option<UsageWindow> {
         Some(9000..=11000) => "weekly",
         _ => return None,
     };
-    let used_percent = value
+    let raw_used = value
         .get("usedPercent")
+        .or_else(|| value.get("used_percent"))
         .and_then(value_to_f64)
         .map(|value| value.clamp(0.0, 100.0));
+    let raw_remaining = value
+        .get("remainingPercent")
+        .or_else(|| value.get("remaining_percent"))
+        .and_then(value_to_f64)
+        .map(|value| value.clamp(0.0, 100.0));
+
+    let exhausted = value
+        .get("limitReached")
+        .or_else(|| value.get("limit_reached"))
+        .and_then(Value::as_bool)
+        == Some(true)
+        || value.get("allowed").and_then(Value::as_bool) == Some(false);
+
+    let mut used_percent =
+        raw_used.or_else(|| raw_remaining.map(|r| (100.0 - r).clamp(0.0, 100.0)));
+    let mut remaining_percent =
+        raw_remaining.or_else(|| used_percent.map(|u| (100.0 - u).clamp(0.0, 100.0)));
+
+    if remaining_percent.is_none() && exhausted {
+        used_percent = Some(100.0);
+        remaining_percent = Some(0.0);
+    }
 
     Some(UsageWindow {
         name: name.to_string(),
         used_percent,
-        remaining_percent: used_percent.map(|used| 100.0 - used),
+        remaining_percent,
         reset_at: value.get("resetsAt").and_then(value_to_i64),
         window_duration_seconds: duration_mins.map(|minutes| minutes * 60),
     })
@@ -226,5 +266,33 @@ mod tests {
         let credits = snapshot.credits.expect("embedded credits");
         assert_eq!(credits.available_reset_count(), Some(3));
         assert_eq!(credits.items.len(), 1);
+    }
+
+    #[test]
+    fn fills_zero_remaining_when_limit_reached_and_percent_missing() {
+        let value = json!({
+            "rateLimitReachedType": "primary",
+            "rateLimits": {
+                "primary": {"windowDurationMins": 300, "resetsAt": 1790959614},
+                "secondary": {"windowDurationMins": 10080, "limitReached": true}
+            }
+        });
+        let snapshot = parse_app_server_snapshot(None, &value);
+        assert_eq!(
+            snapshot.primary_window.as_ref().unwrap().remaining_percent,
+            Some(0.0)
+        );
+        assert_eq!(
+            snapshot.primary_window.as_ref().unwrap().used_percent,
+            Some(100.0)
+        );
+        assert_eq!(
+            snapshot
+                .secondary_window
+                .as_ref()
+                .unwrap()
+                .remaining_percent,
+            Some(0.0)
+        );
     }
 }

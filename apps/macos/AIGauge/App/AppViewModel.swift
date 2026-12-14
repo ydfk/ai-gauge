@@ -58,6 +58,10 @@ final class AppViewModel: ObservableObject {
         let provider: FfiProviderId = id == "antigravity" ? .antigravity : .codex
         loginMessage = ""
         core.selectProvider(provider: provider)
+        // 立即同步读取最新状态，避免异步回调延迟导致顶部标签点击看似无响应
+        let snapshot = core.currentState()
+        self.vm = snapshot.vm
+        self.config = snapshot.config
     }
 
     func triggerActiveLogin() {

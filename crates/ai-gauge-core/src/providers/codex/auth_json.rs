@@ -183,13 +183,45 @@ pub fn parse_wham_usage(value: &Value) -> ProviderSnapshot {
         }
     }
 
+    let limit_reached = is_limit_exhausted(limit_root);
+    if limit_reached {
+        fill_exhausted_window(&mut snapshot.primary_window);
+        fill_exhausted_window(&mut snapshot.secondary_window);
+    }
+
     if snapshot.primary_window.is_none() && snapshot.secondary_window.is_none() {
         snapshot.status = SnapshotStatus::RequestFailed;
     }
     snapshot.plan_type = find_string(root, &["plan_type", "planType", "plan"]);
     snapshot.rate_limit_reached_type = find_string(root, &["rateLimitReachedType"]);
+    if snapshot
+        .rate_limit_reached_type
+        .as_deref()
+        .is_some_and(|kind| !kind.trim().is_empty())
+    {
+        fill_exhausted_window(&mut snapshot.primary_window);
+        fill_exhausted_window(&mut snapshot.secondary_window);
+    }
     snapshot.credits = parse_reset_credits(root);
     snapshot
+}
+
+fn is_limit_exhausted(value: &Value) -> bool {
+    value
+        .get("limit_reached")
+        .or_else(|| value.get("limitReached"))
+        .and_then(Value::as_bool)
+        == Some(true)
+        || value.get("allowed").and_then(Value::as_bool) == Some(false)
+}
+
+fn fill_exhausted_window(window: &mut Option<UsageWindow>) {
+    if let Some(window) = window.as_mut() {
+        if window.remaining_percent.is_none() {
+            window.remaining_percent = Some(0.0);
+            window.used_percent = Some(100.0);
+        }
+    }
 }
 
 pub fn parse_reset_credits(value: &Value) -> Option<UsageCredits> {
@@ -301,8 +333,12 @@ fn parse_wham_window(value: &Value) -> Option<UsageWindow> {
         first_f64(value, &["usedPercent", "used_percent", "usagePercent"]).map(clamp_percent);
     let raw_remaining =
         first_f64(value, &["remainingPercent", "remaining_percent"]).map(clamp_percent);
-    let used = raw_used.or_else(|| raw_remaining.map(|remaining| 100.0 - remaining));
-    let remaining = raw_remaining.or_else(|| used.map(|value| 100.0 - value));
+    let mut used = raw_used.or_else(|| raw_remaining.map(|remaining| 100.0 - remaining));
+    let mut remaining = raw_remaining.or_else(|| used.map(|value| 100.0 - value));
+    if remaining.is_none() && is_limit_exhausted(value) {
+        used = Some(100.0);
+        remaining = Some(0.0);
+    }
 
     Some(UsageWindow {
         name: name.to_string(),
@@ -508,5 +544,27 @@ mod tests {
             assert!(!text.contains("access_token"));
             assert!(!text.contains("Authorization"));
         }
+    }
+
+    #[test]
+    fn fills_zero_remaining_when_wham_limit_exhausted() {
+        let value = json!({
+            "rate_limit": {
+                "allowed": false,
+                "limit_reached": true,
+                "primary_window": {"limit_window_seconds": 18000, "reset_at": 1790959614},
+                "secondary_window": {"limit_window_seconds": 604800, "used_percent": 50}
+            }
+        });
+        let snapshot = parse_wham_usage(&value);
+        assert_eq!(snapshot.status, SnapshotStatus::Ok);
+        assert_eq!(
+            snapshot.primary_window.unwrap().remaining_percent,
+            Some(0.0)
+        );
+        assert_eq!(
+            snapshot.secondary_window.unwrap().remaining_percent,
+            Some(50.0)
+        );
     }
 }

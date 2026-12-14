@@ -39,7 +39,7 @@ mkdir -p "$GENERATED_DIR"
   --package ai-gauge-ffi \
   --target "$TARGET_TRIPLE" \
   --locked \
-  "${CARGO_ARGS[@]}"
+  ${CARGO_ARGS[@]+"${CARGO_ARGS[@]}"}
 
 STATIC_LIB="$REPO_ROOT/target/$TARGET_TRIPLE/$PROFILE_DIR/libai_gauge_ffi.a"
 if [[ ! -f "$STATIC_LIB" ]]; then

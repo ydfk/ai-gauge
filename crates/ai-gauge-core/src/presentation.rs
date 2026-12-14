@@ -47,6 +47,7 @@ pub struct ProviderTabVM {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HoverProviderVM {
+    pub id: String,
     pub name: String,
     pub plan_text: String,
     pub status_text: String,
@@ -283,6 +284,7 @@ pub fn hover_items(
         .map(|provider| {
             let Some(snapshot) = snapshots.get(provider) else {
                 return HoverProviderVM {
+                    id: provider.id().to_string(),
                     name: provider.display_name().to_string(),
                     plan_text: "加载中".to_string(),
                     status_text: format!("正在读取 {} 用量", provider.display_name()),
@@ -308,6 +310,7 @@ pub fn hover_items(
             let seven_pct = seven.and_then(|value| value.remaining_percent);
 
             HoverProviderVM {
+                id: provider.id().to_string(),
                 name: provider.display_name().to_string(),
                 plan_text: effective_plan_text(Some(snapshot), config.provider_config(*provider)),
                 status_text: status_text_for(*provider, &snapshot.status, has_usage),
@@ -737,5 +740,39 @@ mod tests {
         assert_eq!(vm3.active_detail.plan_text, "Ultra");
         assert_eq!(vm3.hover_items[0].plan_text, "Ultra");
         assert!(vm3.tray_tooltip.contains("Antigravity [Ultra]:"));
+    }
+
+    #[test]
+    fn zero_remaining_shows_zero_percent_while_missing_keeps_dashes() {
+        let mut codex = codex_snapshot();
+        codex.secondary_window = Some(UsageWindow {
+            name: "weekly".to_string(),
+            used_percent: Some(100.0),
+            remaining_percent: Some(0.0),
+            reset_at: Some(1_790_000_000),
+            window_duration_seconds: Some(604_800),
+        });
+        let mut not_logged_in = ProviderSnapshot::empty_for(
+            ProviderId::Antigravity,
+            SnapshotSource::AgyCli,
+            SnapshotStatus::NotLoggedIn,
+        );
+        not_logged_in.normalize();
+
+        let mut snapshots = BTreeMap::new();
+        snapshots.insert(ProviderId::Codex, codex);
+        snapshots.insert(ProviderId::Antigravity, not_logged_in);
+
+        let enabled = vec![ProviderId::Codex, ProviderId::Antigravity];
+        assert_eq!(
+            menu_bar_title(DisplayMode::Summary, &enabled, &snapshots),
+            "◎ 0% · ✦ --"
+        );
+
+        let tabs = provider_tabs(&enabled, ProviderId::Codex, &snapshots);
+        assert_eq!(tabs[0].badge_text, "0%");
+        assert_eq!(tabs[0].level, RemainingLevel::Empty);
+        assert_eq!(tabs[1].badge_text, "--");
+        assert_eq!(tabs[1].level, RemainingLevel::Unknown);
     }
 }

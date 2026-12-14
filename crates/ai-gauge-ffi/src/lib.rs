@@ -4,7 +4,9 @@ use ai_gauge_core::{
     config::{AppConfig, DisplayMode, ProviderItemConfig},
     model::{ProviderId, RemainingLevel, SourcePreference},
     notifications::NotificationConfig,
-    presentation::{DashboardViewModel, DetailItemVM, ProviderDetailVM, ProviderTabVM},
+    presentation::{
+        DashboardViewModel, DetailItemVM, HoverProviderVM, ProviderDetailVM, ProviderTabVM,
+    },
     scheduler::{EngineObserver, FeedbackKind, GaugeEngine},
 };
 
@@ -150,6 +152,45 @@ impl From<ProviderTabVM> for FfiProviderTab {
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiHoverProvider {
+    pub id: String,
+    pub name: String,
+    pub plan_text: String,
+    pub status_text: String,
+    pub has_usage: bool,
+    pub five_text: String,
+    pub five_reset: String,
+    pub five_remaining: f32,
+    pub five_level: FfiRemainingLevel,
+    pub five_unlimited: bool,
+    pub seven_text: String,
+    pub seven_reset: String,
+    pub seven_remaining: f32,
+    pub seven_level: FfiRemainingLevel,
+}
+
+impl From<HoverProviderVM> for FfiHoverProvider {
+    fn from(value: HoverProviderVM) -> Self {
+        Self {
+            id: value.id,
+            name: value.name,
+            plan_text: value.plan_text,
+            status_text: value.status_text,
+            has_usage: value.has_usage,
+            five_text: value.five_text,
+            five_reset: value.five_reset,
+            five_remaining: value.five_remaining,
+            five_level: value.five_level.into(),
+            five_unlimited: value.five_unlimited,
+            seven_text: value.seven_text,
+            seven_reset: value.seven_reset,
+            seven_remaining: value.seven_remaining,
+            seven_level: value.seven_level.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiDetailItem {
     pub title: String,
     pub subtitle: String,
@@ -234,6 +275,7 @@ pub struct FfiDashboardViewModel {
     pub menu_bar_title: String,
     pub tray_tooltip: String,
     pub provider_tabs: Vec<FfiProviderTab>,
+    pub hover_items: Vec<FfiHoverProvider>,
     pub active_detail: FfiProviderDetail,
     pub version_text: String,
     pub has_enabled_providers: bool,
@@ -246,6 +288,7 @@ impl From<DashboardViewModel> for FfiDashboardViewModel {
             menu_bar_title: value.menu_bar_title,
             tray_tooltip: value.tray_tooltip,
             provider_tabs: value.provider_tabs.into_iter().map(Into::into).collect(),
+            hover_items: value.hover_items.into_iter().map(Into::into).collect(),
             active_detail: value.active_detail.into(),
             version_text: value.version_text,
             has_enabled_providers: value.has_enabled_providers,
@@ -460,6 +503,7 @@ mod tests {
         let snap = handle.current_state();
         assert_eq!(snap.vm.version_text, "v0.2.0");
         assert!(snap.vm.has_enabled_providers);
+        assert_eq!(snap.vm.hover_items.len(), 2);
 
         let mut updated = snap.config;
         updated.menu_bar_display = FfiDisplayMode::IconOnly;
@@ -469,6 +513,13 @@ mod tests {
         assert_eq!(latest.config.menu_bar_display, FfiDisplayMode::IconOnly);
         assert_eq!(latest.config.antigravity.plan_override, "Pro");
         handle.select_provider(FfiProviderId::Antigravity);
-        assert_eq!(handle.current_state().vm.active_detail.plan_text, "Pro");
+        let switched = handle.current_state();
+        assert_eq!(switched.vm.active_detail.provider_id, "antigravity");
+        assert_eq!(switched.vm.active_detail.plan_text, "Pro");
+        assert!(switched
+            .vm
+            .provider_tabs
+            .iter()
+            .any(|tab| tab.id == "antigravity" && tab.active));
     }
 }

@@ -3,10 +3,11 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let model = AppViewModel()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
+    private lazy var hoverPanelController = HoverPreviewPanelController(model: model)
     private var modelObserver: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func configurePopover() {
         popover.behavior = .transient
         popover.animates = false
+        popover.delegate = self
         popover.contentSize = NSSize(width: 376, height: 510)
         popover.contentViewController = NSHostingController(rootView: MenuBarPanel(model: model))
     }
@@ -31,9 +33,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         button.target = self
         button.action = #selector(togglePopover)
         button.sendAction(on: [.leftMouseUp])
-        button.imagePosition = .imageLeading
         button.imageScaling = .scaleProportionallyDown
         button.setAccessibilityLabel("AI Gauge")
+
+        let trackingView = StatusBarTrackingOverlayView(frame: button.bounds)
+        trackingView.autoresizingMask = [.width, .height]
+        trackingView.onHoverChanged = { [weak self, weak button] hovered in
+            guard let self, let button else { return }
+            if hovered && !self.popover.isShown {
+                self.hoverPanelController.scheduleShow(relativeTo: button)
+            } else {
+                self.hoverPanelController.hide()
+            }
+        }
+        button.addSubview(trackingView)
     }
 
     private func observeModel() {
@@ -46,11 +59,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateStatusItem() {
         guard let button = statusItem.button else { return }
-        button.image = menuBarIcon()
-        button.attributedTitle = statusTitle()
-        button.toolTip = model.vm.trayTooltip
         let title = model.vm.menuBarTitle
+
+        // 有文本指标时不显示应用 Logo，仅在“仅图标”或未启用平台时保留状态栏图标入口
+        if title.isEmpty {
+            button.image = menuBarIcon()
+            button.imagePosition = .imageOnly
+            button.attributedTitle = NSAttributedString(string: "")
+        } else {
+            button.image = nil
+            button.imagePosition = .noImage
+            button.attributedTitle = NSAttributedString(
+                string: title,
+                attributes: titleAttributes(color: .labelColor)
+            )
+        }
+
+        button.toolTip = nil
         button.setAccessibilityValue(title.isEmpty ? model.vm.activeDetail.statusText : title)
+        hoverPanelController.refreshIfVisible(relativeTo: button)
     }
 
     private func menuBarIcon() -> NSImage? {
@@ -63,29 +90,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return image
     }
 
-    private func statusTitle() -> NSAttributedString {
-        let title = model.vm.menuBarTitle
-        return NSAttributedString(
-            string: title.isEmpty ? "" : " \(title)",
-            attributes: titleAttributes(color: .labelColor)
-        )
+    private func titleAttributes(color: NSColor) -> [NSAttributedString.Key: Any] {
+        [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium),
+            .foregroundColor: color,
+        ]
     }
 
-    private func titleAttributes(color: NSColor) -> [NSAttributedString.Key: Any] {
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
-        shadow.shadowBlurRadius = 0.75
-        shadow.shadowOffset = NSSize(width: 0, height: -0.5)
-        return [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: color,
-            .shadow: shadow,
-        ]
+    func popoverWillShow(_ notification: Notification) {
+        hoverPanelController.hide()
     }
 
     @objc
     private func togglePopover() {
         guard let button = statusItem.button else { return }
+        hoverPanelController.hide()
+
         if popover.isShown {
             popover.performClose(nil)
             return
@@ -95,9 +115,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApplication.shared.activate(ignoringOtherApps: true)
         positionPopover(near: clickLocation, fallbackScreen: button.window?.screen)
+        popover.contentViewController?.view.window?.makeKey()
 
         DispatchQueue.main.async { [weak self] in
             self?.positionPopover(near: clickLocation, fallbackScreen: button.window?.screen)
+            self?.popover.contentViewController?.view.window?.makeKey()
         }
     }
 

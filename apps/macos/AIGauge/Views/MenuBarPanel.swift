@@ -8,8 +8,8 @@ struct MenuBarPanel: View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color.accentColor.opacity(0.09),
-                    Color.mint.opacity(0.05),
+                    Color.accentColor.opacity(0.06),
+                    Color.mint.opacity(0.03),
                     .clear,
                 ],
                 startPoint: .topLeading,
@@ -64,6 +64,7 @@ struct MenuBarPanel: View {
             }
             Spacer()
 
+            let isRefreshingUsage = model.page == .usage && model.vm.isRefreshing
             Button {
                 if model.page == .usage {
                     model.refresh()
@@ -76,16 +77,16 @@ struct MenuBarPanel: View {
                 Image(systemName: model.page == .usage ? "arrow.clockwise" : "chevron.left")
                     .font(.system(size: 13, weight: .semibold))
                     .frame(width: 18, height: 18)
-                    .rotationEffect(model.vm.isRefreshing && !reduceMotion ? .degrees(360) : .zero)
+                    .rotationEffect(isRefreshingUsage && !reduceMotion ? .degrees(360) : .zero)
                     .animation(
-                        model.vm.isRefreshing && !reduceMotion
+                        isRefreshingUsage && !reduceMotion
                             ? .linear(duration: 0.8).repeatForever(autoreverses: false)
                             : .default,
-                        value: model.vm.isRefreshing
+                        value: isRefreshingUsage
                     )
             }
             .gaugeButtonStyle()
-            .disabled(model.vm.isRefreshing)
+            .disabled(isRefreshingUsage)
             .help(model.page == .usage ? "刷新用量" : "返回用量")
         }
         .padding(.horizontal, 16)
@@ -105,54 +106,62 @@ private struct UsageOverview: View {
             if !model.vm.hasEnabledProviders {
                 emptyState
             } else {
-                ScrollView {
-                    VStack(spacing: 8) {
-                        if model.vm.providerTabs.count > 1 {
-                            providerTabs
+                VStack(spacing: 0) {
+                    if model.vm.providerTabs.count > 1 {
+                        ProviderTabBar(tabs: model.vm.providerTabs) { id in
+                            model.selectProvider(id: id)
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 4)
+                    }
 
-                        if detail.loginNeeded {
-                            loginNotice
-                        }
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            if detail.loginNeeded {
+                                loginNotice
+                            }
 
-                        GlassGroup {
-                            VStack(spacing: 8) {
-                                UsageCard(
-                                    title: "5 小时",
-                                    subtitle: "短周期额度",
-                                    remainingText: detail.fiveRemainingText,
-                                    usedText: detail.fiveUsedText,
-                                    resetText: detail.fiveResetText,
-                                    remaining: detail.fiveRemaining,
-                                    level: detail.fiveLevel,
-                                    unlimited: detail.fiveUnlimited
-                                )
-                                UsageCard(
-                                    title: "7 天",
-                                    subtitle: "长周期额度",
-                                    remainingText: detail.sevenRemainingText,
-                                    usedText: detail.sevenUsedText,
-                                    resetText: detail.sevenResetText,
-                                    remaining: detail.sevenRemaining,
-                                    level: detail.sevenLevel,
-                                    unlimited: false
+                            GlassGroup {
+                                VStack(spacing: 8) {
+                                    UsageCard(
+                                        title: "5 小时",
+                                        subtitle: "短周期额度",
+                                        remainingText: detail.fiveRemainingText,
+                                        usedText: detail.fiveUsedText,
+                                        resetText: detail.fiveResetText,
+                                        remaining: detail.fiveRemaining,
+                                        level: detail.fiveLevel,
+                                        unlimited: detail.fiveUnlimited
+                                    )
+                                    UsageCard(
+                                        title: "7 天",
+                                        subtitle: "长周期额度",
+                                        remainingText: detail.sevenRemainingText,
+                                        usedText: detail.sevenUsedText,
+                                        resetText: detail.sevenResetText,
+                                        remaining: detail.sevenRemaining,
+                                        level: detail.sevenLevel,
+                                        unlimited: false
+                                    )
+                                }
+                            }
+
+                            facts
+
+                            if !detail.detailItems.isEmpty {
+                                detailList(
+                                    title: detail.detailSectionTitle,
+                                    items: detail.detailItems
                                 )
                             }
                         }
-
-                        facts
-
-                        if !detail.detailItems.isEmpty {
-                            detailList(
-                                title: detail.detailSectionTitle,
-                                items: detail.detailItems
-                            )
-                        }
+                        .padding(.horizontal, 14)
+                        .padding(.top, model.vm.providerTabs.count > 1 ? 6 : 10)
+                        .padding(.bottom, 10)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
-                .frame(maxHeight: .infinity, alignment: .top)
             }
 
             Divider().opacity(0.55)
@@ -178,43 +187,6 @@ private struct UsageOverview: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(20)
-    }
-
-    private var providerTabs: some View {
-        HStack(spacing: 6) {
-            ForEach(model.vm.providerTabs, id: \.id) { tab in
-                Button {
-                    model.selectProvider(id: tab.id)
-                } label: {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(tab.level.color)
-                            .frame(width: 6, height: 6)
-                        Text(tab.name)
-                            .font(.caption.weight(tab.active ? .semibold : .regular))
-                        Spacer(minLength: 4)
-                        Text(tab.badgeText)
-                            .font(.caption2.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(tab.active ? Color.accentColor.opacity(0.18) : Color.clear)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(tab.active ? Color.accentColor.opacity(0.45) : Color.clear, lineWidth: 1)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .gaugeGlass(cornerRadius: 11)
     }
 
     private var loginNotice: some View {
@@ -260,17 +232,19 @@ private struct UsageOverview: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title)
                             .font(.caption.weight(.semibold))
+                            .lineLimit(1)
                         Text(item.subtitle)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     Spacer()
                     Text(item.status)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(item.available ? FfiRemainingLevel.full.color : .secondary)
                 }
-                .padding(.horizontal, 9)
-                .frame(height: 38)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .gaugeGlass(cornerRadius: 10)
             }
         }
@@ -311,5 +285,64 @@ private struct FactCell: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// 顶部多平台分段切换条，确保整个药丸区域均可稳定命中点击
+private struct ProviderTabBar: View {
+    let tabs: [FfiProviderTab]
+    let onSelect: (String) -> Void
+
+    @State private var hoveredTabId: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(tabs, id: \.id) { tab in
+                let isHovered = hoveredTabId == tab.id
+                Button {
+                    onSelect(tab.id)
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(tab.level.color)
+                            .frame(width: 6, height: 6)
+                        Text(tab.name)
+                            .font(.caption.weight(tab.active ? .semibold : .medium))
+                            .foregroundStyle(tab.active ? .primary : .secondary)
+                        Spacer(minLength: 4)
+                        Text(tab.badgeText)
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(tab.active ? .primary : .secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 30)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(
+                                tab.active
+                                    ? Color.accentColor.opacity(0.20)
+                                    : (isHovered ? Color.primary.opacity(0.08) : Color.primary.opacity(0.001))
+                            )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(
+                                tab.active ? Color.accentColor.opacity(0.50) : Color.clear,
+                                lineWidth: 1
+                            )
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .onHover { hovering in
+                    hoveredTabId = hovering ? tab.id : (hoveredTabId == tab.id ? nil : hoveredTabId)
+                }
+            }
+        }
+        .padding(3)
+        .gaugeGlass(cornerRadius: 11)
     }
 }

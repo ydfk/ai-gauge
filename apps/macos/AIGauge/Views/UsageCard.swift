@@ -21,12 +21,22 @@ struct UsageCard: View {
         return "重置 \(resetText)"
     }
 
+    private var progressValue: Double {
+        if unlimited {
+            return 1.0
+        }
+        if level == .unknown {
+            return 0.0
+        }
+        return min(max(Double(remaining) / 100.0, 0.0), 1.0)
+    }
+
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13.5, weight: .semibold))
                     Text(subtitle)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -38,9 +48,7 @@ struct UsageCard: View {
                     .foregroundStyle(accent)
             }
 
-            Gauge(value: Double(remaining), in: 0 ... 100) {}
-                .gaugeStyle(.accessoryLinearCapacity)
-                .tint(accent)
+            UsageProgressBar(progress: progressValue, accent: accent)
                 .accessibilityLabel("\(title)剩余额度")
                 .accessibilityValue(remainingText)
 
@@ -52,8 +60,37 @@ struct UsageCard: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
         }
-        .padding(10)
-        .gaugeGlass(cornerRadius: 14, tint: accent.opacity(0.10))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .gaugeGlass(cornerRadius: 14, tint: accent.opacity(0.09))
+    }
+}
+
+/// 紧凑胶囊进度条，替代 macOS 上易产生多余留白的原生 Gauge
+struct UsageProgressBar: View {
+    let progress: Double
+    let accent: Color
+    var height: CGFloat = 6
+
+    private var clampedProgress: Double {
+        min(max(progress, 0.0), 1.0)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(0.10))
+
+                if clampedProgress > 0 {
+                    Capsule(style: .continuous)
+                        .fill(accent)
+                        .frame(width: max(height, proxy.size.width * clampedProgress))
+                }
+            }
+            .animation(.easeOut(duration: 0.25), value: clampedProgress)
+        }
+        .frame(height: height)
     }
 }
 

@@ -161,24 +161,82 @@ fn parse_group_buckets(group: &Value) -> Vec<ParsedBucket> {
     items
         .iter()
         .map(|item| {
-            let remaining = first_f64(item, &["remainingFraction", "remaining_fraction"])
-                .map(normalize_fraction)
-                .or_else(|| {
-                    first_f64(item, &["remainingPercent", "remaining_percent"])
-                        .map(|value| value.clamp(0.0, 100.0))
-                });
+            let window = first_string(item, &["window", "windowType", "window_type"]);
+            let bucket_id = first_string(item, &["bucketId", "bucket_id", "id"]);
+            let reset_at =
+                first_timestamp(item, &["resetTime", "reset_time", "resetAt", "resetsAt"]);
+            let remaining =
+                parse_bucket_remaining(item, window.as_deref(), bucket_id.as_deref(), reset_at);
             ParsedBucket {
-                window: first_string(item, &["window", "windowType", "window_type"]),
-                bucket_id: first_string(item, &["bucketId", "bucket_id", "id"]),
+                window,
+                bucket_id,
                 display_name: first_string(item, &["displayName", "display_name", "name"]),
                 remaining_percent: remaining,
-                reset_at: first_timestamp(
-                    item,
-                    &["resetTime", "reset_time", "resetAt", "resetsAt"],
-                ),
+                reset_at,
             }
         })
         .collect()
+}
+
+/// 解析单个额度桶剩余百分比，兼容 Proto3 零值省略与已耗尽标记
+fn parse_bucket_remaining(
+    item: &Value,
+    window: Option<&str>,
+    bucket_id: Option<&str>,
+    reset_at: Option<i64>,
+) -> Option<f64> {
+    if let Some(remaining) = first_f64(item, &["remainingFraction", "remaining_fraction"])
+        .map(normalize_fraction)
+        .or_else(|| {
+            first_f64(item, &["remainingPercent", "remaining_percent"])
+                .map(|value| value.clamp(0.0, 100.0))
+        })
+    {
+        return Some(remaining);
+    }
+
+    if let Some(used) = first_f64(item, &["usedFraction", "used_fraction"])
+        .map(normalize_fraction)
+        .or_else(|| {
+            first_f64(item, &["usedPercent", "used_percent"]).map(|value| value.clamp(0.0, 100.0))
+        })
+    {
+        return Some((100.0 - used).clamp(0.0, 100.0));
+    }
+
+    let explicitly_null = [
+        "remainingFraction",
+        "remaining_fraction",
+        "remainingPercent",
+        "remaining_percent",
+    ]
+    .iter()
+    .any(|key| item.get(*key).is_some_and(Value::is_null));
+
+    let exhausted = first_bool(
+        item,
+        &[
+            "exhausted",
+            "isExhausted",
+            "is_exhausted",
+            "limitReached",
+            "limit_reached",
+        ],
+    ) == Some(true);
+
+    let has_reset = reset_at.is_some_and(|ts| ts > 0);
+    let has_identity = window.is_some_and(|text| !text.trim().is_empty())
+        || bucket_id.is_some_and(|text| !text.trim().is_empty());
+
+    if has_reset || exhausted || (!explicitly_null && has_identity) {
+        Some(0.0)
+    } else {
+        None
+    }
+}
+
+fn first_bool(value: &Value, keys: &[&str]) -> Option<bool> {
+    keys.iter().find_map(|key| value.get(*key)?.as_bool())
 }
 
 fn classify_window(bucket: &ParsedBucket) -> Option<&'static str> {
@@ -392,5 +450,48 @@ mod tests {
             snapshot.secondary_window.unwrap().remaining_percent,
             Some(80.0)
         );
+    }
+
+    #[test]
+    fn treats_omitted_zero_remaining_fraction_as_zero_percent() {
+        let value = serde_json::json!({
+            "groups": [
+                {
+                    "displayName": "Gemini Models",
+                    "buckets": [
+                        { "id": "gemini-5h", "window": "5h", "reset_time": "2026-12-14T18:00:00Z" },
+                        { "id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0 }
+                    ]
+                },
+                {
+                    "displayName": "Claude and GPT models",
+                    "buckets": [
+                        { "id": "3p-5h", "window": "5h", "reset_time": "2026-12-14T19:00:00Z" },
+                        { "id": "3p-weekly", "window": "weekly", "exhausted": true }
+                    ]
+                }
+            ]
+        });
+
+        let snapshot = parse_quota_summary(&value, SnapshotSource::AgyCli);
+        let five = snapshot.primary_window.expect("5h window");
+        assert_eq!(five.remaining_percent, Some(0.0));
+        assert_eq!(five.used_percent, Some(100.0));
+
+        let weekly = snapshot.secondary_window.expect("weekly window");
+        assert_eq!(weekly.remaining_percent, Some(0.0));
+        assert_eq!(weekly.used_percent, Some(100.0));
+
+        assert_eq!(snapshot.extra_items.len(), 2);
+        assert_eq!(snapshot.extra_items[0].status, "剩 0%");
+        assert!(!snapshot.extra_items[0].available);
+        assert_eq!(snapshot.extra_items[1].status, "剩 0%");
+        assert!(!snapshot.extra_items[1].available);
+    }
+
+    #[test]
+    fn empty_bucket_is_not_treated_as_zero_percent() {
+        let value = serde_json::json!({});
+        assert_eq!(parse_bucket_remaining(&value, None, None, None), None);
     }
 }

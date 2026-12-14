@@ -19,6 +19,7 @@
 		B2000000000000000000000A /* ai_gauge_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* ai_gauge_ffi.swift */; };
 		B2000000000000000000000B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* Assets.xcassets */; };
 		B2000000000000000000000C /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = B80100000000000000000001 /* Sparkle */; };
+		B2000000000000000000000D /* HoverPreviewPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* HoverPreviewPanel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +38,7 @@
 		B1000000000000000000000D /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		B1000000000000000000000E /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig.example; sourceTree = "<group>"; };
 		B1000000000000000000000F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B10000000000000000000010 /* HoverPreviewPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoverPreviewPanel.swift; sourceTree = "<group>"; };
 		B90000000000000000000001 /* AI Gauge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "AI Gauge.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -118,6 +120,7 @@
 				B10000000000000000000007 /* UsageCard.swift */,
 				B10000000000000000000008 /* MenuBarPanel.swift */,
 				B10000000000000000000009 /* SettingsPanel.swift */,
+				B10000000000000000000010 /* HoverPreviewPanel.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -240,6 +243,7 @@
 				B20000000000000000000007 /* UsageCard.swift in Sources */,
 				B20000000000000000000008 /* MenuBarPanel.swift in Sources */,
 				B20000000000000000000009 /* SettingsPanel.swift in Sources */,
+				B2000000000000000000000D /* HoverPreviewPanel.swift in Sources */,
 				B2000000000000000000000A /* ai_gauge_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

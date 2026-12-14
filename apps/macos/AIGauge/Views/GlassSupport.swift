@@ -7,10 +7,16 @@ extension View {
         tint: Color? = nil,
         interactive: Bool = false
     ) -> some View {
-        glassEffect(
-            Glass.regular.tint(tint).interactive(interactive),
-            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        )
+        // 将玻璃层放到 background 并禁用命中测试，避免拦截子控件的鼠标点击事件
+        background {
+            Color.clear
+                .glassEffect(
+                    Glass.regular.tint(tint).interactive(interactive),
+                    in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                )
+                .allowsHitTesting(false)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 
     @ViewBuilder
