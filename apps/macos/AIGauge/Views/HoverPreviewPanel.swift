@@ -110,7 +110,7 @@ struct HoverPreviewView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
         .padding(.horizontal, 12)
-        .gaugeGlass(cornerRadius: 12)
+        .hoverCardSurface(cornerRadius: 12)
     }
 
     private var footerHint: some View {
@@ -196,7 +196,7 @@ private struct HoverProviderCard: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
-        .gaugeGlass(cornerRadius: 12)
+        .hoverCardSurface(cornerRadius: 12)
     }
 
     private func worstLevel(_ a: FfiRemainingLevel, _ b: FfiRemainingLevel) -> FfiRemainingLevel {
@@ -213,6 +213,20 @@ private struct HoverProviderCard: View {
         case .full: 5
         case .unknown: 6
         }
+    }
+}
+
+private extension View {
+    /// 悬浮卡内层使用轻透半透明底板，避免嵌套 Liquid Glass 遮挡前景文字
+    func hoverCardSurface(cornerRadius: CGFloat) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .stroke(Color.primary.opacity(0.10), lineWidth: 0.75)
+        )
     }
 }
 

@@ -15,7 +15,7 @@ struct UsageCard: View {
     }
 
     private var formattedResetText: String {
-        if unlimited || resetText == "待激活" {
+        if unlimited || resetText == "暂未消耗" {
             return resetText
         }
         return "重置 \(resetText)"

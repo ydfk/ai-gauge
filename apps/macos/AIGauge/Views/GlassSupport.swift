@@ -28,17 +28,3 @@ extension View {
         }
     }
 }
-
-struct GlassGroup<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        GlassEffectContainer(spacing: 10) {
-            content
-        }
-    }
-}

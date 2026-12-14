@@ -84,7 +84,7 @@ pub fn parse_quota_summary(value: &Value, source: SnapshotSource) -> ProviderSna
             };
             let subtitle = match bucket.reset_at.filter(|ts| *ts > 0) {
                 Some(ts) => format!("重置 {}", format_local_reset(ts)),
-                None => "待激活".to_string(),
+                None => "暂未消耗".to_string(),
             };
             extra_items.push(ExtraDetailItem {
                 title: format!("{group_name} · {window_label}"),
@@ -421,7 +421,7 @@ mod tests {
         );
         assert_eq!(snapshot.extra_items.len(), 2);
         assert_eq!(snapshot.extra_items[0].title, "Claude & GPT · 5 小时");
-        assert_eq!(snapshot.extra_items[0].subtitle, "待激活");
+        assert_eq!(snapshot.extra_items[0].subtitle, "暂未消耗");
         assert_eq!(snapshot.extra_items[0].status, "剩 100%");
         assert_eq!(snapshot.extra_items[1].status, "剩 85%");
     }

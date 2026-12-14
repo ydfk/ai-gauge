@@ -122,30 +122,26 @@ private struct UsageOverview: View {
                                 loginNotice
                             }
 
-                            GlassGroup {
-                                VStack(spacing: 8) {
-                                    UsageCard(
-                                        title: "5 小时",
-                                        subtitle: "短周期额度",
-                                        remainingText: detail.fiveRemainingText,
-                                        usedText: detail.fiveUsedText,
-                                        resetText: detail.fiveResetText,
-                                        remaining: detail.fiveRemaining,
-                                        level: detail.fiveLevel,
-                                        unlimited: detail.fiveUnlimited
-                                    )
-                                    UsageCard(
-                                        title: "7 天",
-                                        subtitle: "长周期额度",
-                                        remainingText: detail.sevenRemainingText,
-                                        usedText: detail.sevenUsedText,
-                                        resetText: detail.sevenResetText,
-                                        remaining: detail.sevenRemaining,
-                                        level: detail.sevenLevel,
-                                        unlimited: false
-                                    )
-                                }
-                            }
+                            UsageCard(
+                                title: "5 小时",
+                                subtitle: "短周期额度",
+                                remainingText: detail.fiveRemainingText,
+                                usedText: detail.fiveUsedText,
+                                resetText: detail.fiveResetText,
+                                remaining: detail.fiveRemaining,
+                                level: detail.fiveLevel,
+                                unlimited: detail.fiveUnlimited
+                            )
+                            UsageCard(
+                                title: "7 天",
+                                subtitle: "长周期额度",
+                                remainingText: detail.sevenRemainingText,
+                                usedText: detail.sevenUsedText,
+                                resetText: detail.sevenResetText,
+                                remaining: detail.sevenRemaining,
+                                level: detail.sevenLevel,
+                                unlimited: false
+                            )
 
                             facts
 

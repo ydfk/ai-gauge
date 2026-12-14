@@ -555,14 +555,14 @@ fn window_reset_text(provider: ProviderId, window: Option<&UsageWindow>) -> Stri
             .remaining_percent
             .is_some_and(|remaining| (remaining - 100.0).abs() < 0.01)
     {
-        return "待激活".to_string();
+        return "暂未消耗".to_string();
     }
     "未知".to_string()
 }
 
 fn hover_reset_text(provider: ProviderId, window: Option<&UsageWindow>) -> String {
     let raw = window_reset_text(provider, window);
-    if raw == "待激活" || raw == "未知" {
+    if raw == "暂未消耗" || raw == "未知" {
         raw
     } else {
         format!("重置 {raw}")
