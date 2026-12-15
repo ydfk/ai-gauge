@@ -89,6 +89,10 @@ impl AppPaths {
     pub fn update_log_file(&self) -> PathBuf {
         self.log_dir.join("update.log")
     }
+
+    pub fn notification_log_file(&self) -> PathBuf {
+        self.log_dir.join("notification.log")
+    }
 }
 
 /// 解析本机 Codex `auth.json` 路径

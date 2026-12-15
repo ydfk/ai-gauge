@@ -116,15 +116,36 @@ impl AppStorage {
 
     /// 记录更新事件（仅写入脱敏操作与稳定错误分类，单文件上限 256KB）
     pub fn record_update_event(&self, method: &str, outcome: &str, category: &str) {
-        let path = self.paths.update_log_file();
-        if fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 256 * 1024) {
-            let _ = fs::write(&path, "");
-        }
         let timestamp = Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
         let line = format!("{timestamp} method={method} outcome={outcome} category={category}\n");
-        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-            let _ = file.write_all(line.as_bytes());
-        }
+        append_log_line(&self.paths.update_log_file(), &line);
+    }
+
+    /// 记录额度恢复通知事件（仅写入脱敏平台、周期、结果与错误分类，单文件上限 256KB）
+    pub fn record_notification_event(
+        &self,
+        provider: &str,
+        periods: &str,
+        outcome: &str,
+        category: &str,
+    ) {
+        let timestamp = Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+        let line = format!(
+            "{timestamp} provider={provider} periods={periods} outcome={outcome} category={category}\n"
+        );
+        append_log_line(&self.paths.notification_log_file(), &line);
+    }
+}
+
+fn append_log_line(path: &Path, line: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if fs::metadata(path).is_ok_and(|metadata| metadata.len() > 256 * 1024) {
+        let _ = fs::write(path, "");
+    }
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = file.write_all(line.as_bytes());
     }
 }
 
@@ -184,5 +205,20 @@ mod tests {
         let log = fs::read_to_string(temp.path().join("update.log")).expect("update log");
         assert!(log.contains("category=network"));
         assert!(!log.contains("Authorization"));
+    }
+
+    #[test]
+    fn notification_log_records_sanitized_events() {
+        let temp = tempfile::tempdir().expect("temp dir");
+        let storage = AppStorage::with_paths(AppPaths::fixed(temp.path()));
+        storage.record_notification_event("antigravity", "5h", "failed", "timeout");
+
+        let log =
+            fs::read_to_string(temp.path().join("notification.log")).expect("notification log");
+        assert!(log.contains("provider=antigravity"));
+        assert!(log.contains("periods=5h"));
+        assert!(log.contains("outcome=failed"));
+        assert!(log.contains("category=timeout"));
+        assert!(!log.contains("token"));
     }
 }

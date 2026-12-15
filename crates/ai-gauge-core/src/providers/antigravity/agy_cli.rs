@@ -20,7 +20,7 @@ pub enum AgyCliError {
 pub fn read_snapshot(command: &str) -> Result<ProviderSnapshot, AgyCliError> {
     let mut last_error = AgyCliError::CommandNotFound;
     for candidate in cli_resolver::agy_command_candidates(command) {
-        match run_command_with_timeout(&candidate, &["usage", "--json"], Duration::from_secs(8)) {
+        match run_command_with_timeout(&candidate, &["usage", "--json"], Duration::from_secs(20)) {
             Ok(output) => {
                 if let Some(value) = extract_json(&output.stdout) {
                     let snapshot = parser::parse_quota_summary(&value, SnapshotSource::AgyCli);

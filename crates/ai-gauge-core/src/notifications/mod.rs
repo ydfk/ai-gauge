@@ -157,12 +157,45 @@ impl NotificationState {
         recoveries
     }
 
+    /// 按当前快照补全已达阈值的等待状态（用于配置变更后保留既有的恢复监控）
+    pub fn arm_from_snapshot(&mut self, snapshot: &ProviderSnapshot, config: &NotificationConfig) {
+        if !config.enabled || snapshot.status != SnapshotStatus::Ok {
+            return;
+        }
+        if !snapshot.primary_window_unlimited
+            && is_at_or_below_threshold(
+                snapshot
+                    .primary_window
+                    .as_ref()
+                    .and_then(|w| w.remaining_percent),
+                config.five_hour_threshold,
+            )
+        {
+            self.five_hour_armed = true;
+        }
+        if is_at_or_below_threshold(
+            snapshot
+                .secondary_window
+                .as_ref()
+                .and_then(|w| w.remaining_percent),
+            config.seven_day_threshold,
+        ) {
+            self.seven_day_armed = true;
+        }
+    }
+
     pub fn acknowledge(&mut self, period: QuotaPeriod) {
         match period {
             QuotaPeriod::FiveHour => self.five_hour_armed = false,
             QuotaPeriod::SevenDay => self.seven_day_armed = false,
         }
     }
+}
+
+fn is_at_or_below_threshold(remaining: Option<f64>, threshold: u8) -> bool {
+    remaining
+        .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))
+        .is_some_and(|value| value <= f64::from(threshold.min(99)))
 }
 
 fn observe_window(
@@ -300,5 +333,28 @@ mod tests {
         recipient_change.user_id = "6".into();
         state.reconfigure(&current, &recipient_change);
         assert!(!state.five_hour_armed && !state.seven_day_armed);
+    }
+
+    #[test]
+    fn arm_from_snapshot_rearms_only_windows_at_or_below_threshold() {
+        let mut config = enabled();
+        config.five_hour_threshold = 5;
+        config.seven_day_threshold = 3;
+
+        let mut state = NotificationState {
+            five_hour_armed: true,
+            seven_day_armed: true,
+        };
+        let prev = enabled();
+        state.reconfigure(&prev, &config);
+        assert!(!state.five_hour_armed);
+        assert!(state.seven_day_armed);
+
+        // 5h 处于 4%（<= 5%）且 7d 处于 20%（> 3%），重算后应仅补全 5h 等待态
+        let snap = snapshot(Some(4.0), Some(20.0));
+        let mut fresh = NotificationState::default();
+        fresh.arm_from_snapshot(&snap, &config);
+        assert!(fresh.five_hour_armed);
+        assert!(!fresh.seven_day_armed);
     }
 }

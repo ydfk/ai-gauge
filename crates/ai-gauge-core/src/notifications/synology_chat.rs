@@ -4,32 +4,83 @@ use super::{NotificationChannel, NotificationConfig};
 
 pub struct SynologyChatChannel;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendFailure {
+    pub user_message: &'static str,
+    pub category: String,
+}
+
 impl NotificationChannel for SynologyChatChannel {
     fn send(&self, config: &NotificationConfig, text: &str) -> Result<(), &'static str> {
-        let (url, user_id) = validate_destination(config)?;
-        let network = "通知发送失败，请检查网络与 ChatBot 地址";
-        let rejected = "ChatBot 未确认发送成功，请检查 Token 和用户 ID";
-        let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|_| network)?;
-        let payload = serde_json::json!({ "text": text, "user_ids": [user_id] }).to_string();
-        // 不回传原始网络错误，避免错误信息带出含 Token 的 URL。
-        let response = client
-            .post(url)
-            .form(&[("payload", payload)])
-            .send()
-            .map_err(|_| network)?;
-        if !response.status().is_success() {
-            return Err(rejected);
-        }
-        let result: serde_json::Value = response.json().map_err(|_| rejected)?;
-        if result.get("success").and_then(|v| v.as_bool()) != Some(true) {
-            return Err(rejected);
-        }
-        Ok(())
+        send_with_diagnostics(config, text).map_err(|failure| failure.user_message)
     }
+}
+
+/// 发送 Synology Chat 消息并返回脱敏失败分类，严禁在错误中带出 URL、Token 或用户 ID
+pub fn send_with_diagnostics(config: &NotificationConfig, text: &str) -> Result<(), SendFailure> {
+    let (url, user_id) = validate_destination(config).map_err(|user_message| SendFailure {
+        user_message,
+        category: "invalid_config".to_string(),
+    })?;
+    let network = "通知发送失败，请检查网络与 ChatBot 地址";
+    let rejected = "ChatBot 未确认发送成功，请检查 Token 和用户 ID";
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| SendFailure {
+            user_message: network,
+            category: "client_init".to_string(),
+        })?;
+    let payload = serde_json::json!({ "text": text, "user_ids": [user_id] }).to_string();
+    // 不回传原始网络错误，避免错误信息带出含 Token 的 URL。
+    let response = client
+        .post(url)
+        .form(&[("payload", payload)])
+        .send()
+        .map_err(|error| {
+            let category = if error.is_timeout() {
+                "timeout"
+            } else if error.is_connect() {
+                "connect"
+            } else {
+                "network"
+            };
+            SendFailure {
+                user_message: network,
+                category: category.to_string(),
+            }
+        })?;
+    let status = response.status();
+    if status.is_redirection() {
+        return Err(SendFailure {
+            user_message: rejected,
+            category: "redirect".to_string(),
+        });
+    }
+    if !status.is_success() {
+        return Err(SendFailure {
+            user_message: rejected,
+            category: format!("http_{}", status.as_u16()),
+        });
+    }
+    let result: serde_json::Value = response.json().map_err(|_| SendFailure {
+        user_message: rejected,
+        category: "invalid_json".to_string(),
+    })?;
+    if result.get("success").and_then(|v| v.as_bool()) != Some(true) {
+        let category = result
+            .get("error")
+            .and_then(|err| err.get("code"))
+            .and_then(|code| code.as_i64())
+            .map(|code| format!("syno_code_{code}"))
+            .unwrap_or_else(|| "syno_rejected".to_string());
+        return Err(SendFailure {
+            user_message: rejected,
+            category,
+        });
+    }
+    Ok(())
 }
 
 pub fn validate_destination(
@@ -75,12 +126,17 @@ mod tests {
             net::TcpListener,
             thread,
         };
-        for (status, body, success) in [
-            (200, r#"{"success":true}"#, true),
-            (200, r#"{"success":false}"#, false),
-            (500, r#"{"success":true}"#, false),
-            (200, "bad-json", false),
-            (302, r#"{"success":true}"#, false),
+        for (status, body, success, expected_category) in [
+            (200, r#"{"success":true}"#, true, None),
+            (
+                200,
+                r#"{"error":{"code":800},"success":false}"#,
+                false,
+                Some("syno_code_800"),
+            ),
+            (500, r#"{"success":true}"#, false, Some("http_500")),
+            (200, "bad-json", false, Some("invalid_json")),
+            (302, r#"{"success":true}"#, false, Some("redirect")),
         ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();
@@ -130,10 +186,12 @@ mod tests {
                 user_id: "5".into(),
                 ..enabled()
             };
-            let result = SynologyChatChannel.send(&config, "✅ 5h 恢复 & + 100%");
+            let result = send_with_diagnostics(&config, "✅ 5h 恢复 & + 100%");
             assert_eq!(result.is_ok(), success);
-            if let Err(message) = result {
-                assert!(!message.contains(&config.bot_url));
+            if let Err(failure) = result {
+                assert_eq!(Some(failure.category.as_str()), expected_category);
+                assert!(!failure.user_message.contains(&config.bot_url));
+                assert!(!failure.category.contains(&config.bot_url));
             }
             server.join().unwrap();
         }

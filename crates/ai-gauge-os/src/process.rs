@@ -1,7 +1,6 @@
 use std::{
     io::Read,
     process::{Command, Stdio},
-    sync::mpsc,
     time::Duration,
 };
 
@@ -76,22 +75,17 @@ pub fn run_command_with_timeout(
 
     let stdout_pipe = child.stdout.take();
     let stderr_pipe = child.stderr.take();
-    let (sender, receiver) = mpsc::channel();
 
-    // 在独立线程中并发排空 stdout/stderr，避免子进程因管道缓冲区写满而死锁。
-    let reader_handle = std::thread::spawn(move || {
-        let stdout = read_pipe(stdout_pipe);
-        let stderr = read_pipe(stderr_pipe);
-        (stdout, stderr)
-    });
+    // 在两个独立线程中并发排空 stdout 与 stderr，避免单一管道写满导致子进程阻塞。
+    let stdout_handle = std::thread::spawn(move || read_pipe(stdout_pipe));
+    let stderr_handle = std::thread::spawn(move || read_pipe(stderr_pipe));
 
     let start = std::time::Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let (stdout, stderr) = reader_handle.join().unwrap_or_default();
-                let _ = sender.send(());
-                let _ = receiver.try_recv();
+                let stdout = stdout_handle.join().unwrap_or_default();
+                let stderr = stderr_handle.join().unwrap_or_default();
                 return Ok(CommandOutput {
                     stdout,
                     stderr,

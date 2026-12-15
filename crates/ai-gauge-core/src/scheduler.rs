@@ -13,7 +13,7 @@ use ai_gauge_os::{autostart, paths::AppPaths};
 use crate::{
     config::AppConfig,
     model::{ProviderId, ProviderSnapshot, SnapshotStatus},
-    notifications::{self, NotificationChannel},
+    notifications,
     presentation::{build_dashboard_view_model, DashboardViewModel},
     providers::ProviderRegistry,
     storage::{AppStorage, StateDocument},
@@ -226,6 +226,11 @@ impl GaugeEngine {
                 entry
                     .notification
                     .reconfigure(&previous.quota_notification, &next.quota_notification);
+                if let Some(last) = entry.last_snapshot.as_ref() {
+                    entry
+                        .notification
+                        .arm_from_snapshot(last, &next.quota_notification);
+                }
             }
             let msg = if self.storage.save_state_checked(&state).is_err() {
                 "通知状态保存失败，请检查配置目录写入权限".to_string()
@@ -286,7 +291,8 @@ impl GaugeEngine {
         let engine = Arc::clone(self);
         thread::spawn(move || {
             let message = match notifications::send(&settings, notifications::TEST_MESSAGE) {
-                Ok(()) => "测试通知已发送",
+                Ok(()) if settings.enabled => "测试通知已发送",
+                Ok(()) => "测试通知已发送（提示：尚未开启“启用恢复通知”开关）",
                 Err(error) => error,
             };
             let unchanged = lock(&engine.config).quota_notification == settings;
@@ -352,7 +358,12 @@ impl GaugeEngine {
         if recoveries.is_empty() || lock(&self.config).quota_notification != settings {
             return;
         }
-        let outcome = notifications::synology_chat::SynologyChatChannel.send(
+        let periods = recoveries
+            .iter()
+            .map(|r| r.period.label())
+            .collect::<Vec<_>>()
+            .join("/");
+        let outcome = notifications::synology_chat::send_with_diagnostics(
             &settings,
             &notifications::recovery_message(&recoveries, snapshot),
         );
@@ -361,6 +372,8 @@ impl GaugeEngine {
         }
         let message = match outcome {
             Ok(()) => {
+                self.storage
+                    .record_notification_event(provider.id(), &periods, "ok", "sent");
                 let mut state = lock(&self.state);
                 let entry = state.providers.entry(provider).or_default();
                 for recovery in recoveries {
@@ -372,7 +385,15 @@ impl GaugeEngine {
                     format!("{} 额度恢复通知已发送", provider.display_name())
                 }
             }
-            Err(error) => format!("{error}；后续刷新将重试"),
+            Err(failure) => {
+                self.storage.record_notification_event(
+                    provider.id(),
+                    &periods,
+                    "failed",
+                    &failure.category,
+                );
+                format!("{}；后续刷新将重试", failure.user_message)
+            }
         };
         self.observer
             .on_feedback(FeedbackKind::Notification, message);
@@ -449,5 +470,61 @@ mod tests {
         assert_eq!(backoff_delay(0, 60), 60);
         assert_eq!(backoff_delay(1, 60), 30);
         assert_eq!(backoff_delay(4, 60), 300);
+    }
+
+    #[test]
+    fn updating_notification_config_rearms_from_existing_exhausted_snapshot() {
+        let temp = tempfile::tempdir().unwrap();
+        let engine = GaugeEngine::with_paths(
+            AppPaths::fixed(temp.path()),
+            Arc::new(DummyObserver),
+            "0.3.1",
+            false,
+        );
+
+        let mut exhausted = ProviderSnapshot::empty_for(
+            ProviderId::Codex,
+            SnapshotSource::AppServer,
+            SnapshotStatus::Ok,
+        );
+        exhausted.secondary_window = Some(UsageWindow {
+            name: "weekly".to_string(),
+            used_percent: Some(100.0),
+            remaining_percent: Some(0.0),
+            reset_at: Some(1_790_000_000),
+            window_duration_seconds: Some(604_800),
+        });
+        assert_eq!(
+            engine.merge_and_save_snapshot(ProviderId::Codex, &exhausted),
+            0
+        );
+
+        let mut next = engine.config();
+        next.quota_notification.enabled = true;
+        engine.update_config(next, false);
+
+        let state = lock(&engine.state);
+        assert!(
+            state.providers[&ProviderId::Codex]
+                .notification
+                .seven_day_armed
+        );
+        drop(state);
+
+        let mut recovered = exhausted;
+        recovered
+            .secondary_window
+            .as_mut()
+            .unwrap()
+            .remaining_percent = Some(100.0);
+        let mut state = lock(&engine.state);
+        let events = state
+            .providers
+            .get_mut(&ProviderId::Codex)
+            .unwrap()
+            .notification
+            .observe(&recovered, &engine.config().quota_notification);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].period, notifications::QuotaPeriod::SevenDay);
     }
 }
