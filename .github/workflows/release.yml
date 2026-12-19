@@ -115,9 +115,17 @@ jobs:
           $version = "${{ needs.metadata.outputs.version }}"
           ./apps/windows/scripts/build.ps1 -Version $version -RequireInstaller -SkipCargoBuild
           $setupAsset = "apps/windows/dist/AI.Gauge_${version}_x64-setup.exe"
-          $portableAsset = "apps/windows/dist/AI.Gauge_${version}_x64.portable.exe"
+          $portableAsset = "apps/windows/dist/AI.Gauge_${version}_x64.portable.zip"
           if (-not (Test-Path $setupAsset) -or -not (Test-Path $portableAsset)) {
             throw "Expected both Windows installer ($setupAsset) and portable ($portableAsset) packages to exist"
+          }
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $portableAsset).Path)
+          try {
+            if ($archive.Entries.Count -ne 1 -or $archive.Entries[0].FullName -cne "ai-gauge.exe" -or $archive.Entries[0].Length -eq 0) {
+              throw "Portable ZIP must contain only ai-gauge.exe at its root"
+            }
+          } finally {
+            $archive.Dispose()
           }
 
       - name: Sign packages and create manifest
@@ -128,7 +136,7 @@ jobs:
           $version = "${{ needs.metadata.outputs.version }}"
           $tag = "${{ needs.metadata.outputs.tag }}"
           $setupName = "AI.Gauge_${version}_x64-setup.exe"
-          $portableName = "AI.Gauge_${version}_x64.portable.exe"
+          $portableName = "AI.Gauge_${version}_x64.portable.zip"
           $setupAsset = Join-Path $dist.FullName $setupName
           $portableAsset = Join-Path $dist.FullName $portableName
 
@@ -172,8 +180,9 @@ jobs:
           name: windows-x64
           path: |
             apps/windows/dist/*-setup.exe
-            apps/windows/dist/*.portable.exe
-            apps/windows/dist/*.sig
+            apps/windows/dist/*.portable.zip
+            apps/windows/dist/*-setup.exe.sig
+            apps/windows/dist/*.portable.zip.sig
             apps/windows/dist/latest.json
           if-no-files-found: error
 

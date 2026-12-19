@@ -5,9 +5,10 @@ use std::{
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use ai_gauge_core::config::UpdateConfig;
 use ai_gauge_ui_slint::backend::{UpdateBackendError, UpdateRelease, UpdaterBackend};
 use minisign_verify::{PublicKey, Signature};
 use semver::Version;
@@ -62,11 +63,29 @@ enum LaunchMode {
 
 pub struct WindowsUpdater;
 
+fn manifest_request(
+    client: &reqwest::blocking::Client,
+    endpoint: &str,
+) -> reqwest::blocking::RequestBuilder {
+    let request = client
+        .get(endpoint)
+        .header(reqwest::header::CACHE_CONTROL, "no-cache");
+    // GitHub 的 latest 地址会重定向到具体版本。仅对内置地址绕过旧重定向缓存，保留自定义源的原始查询参数。
+    if endpoint == UpdateConfig::default().endpoint {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        request.query(&[("check", timestamp.to_string())])
+    } else {
+        request
+    }
+}
+
 impl UpdaterBackend for WindowsUpdater {
     fn check(&self, endpoint: &str) -> Result<Option<UpdateRelease>, UpdateBackendError> {
         let client = client()?;
-        let response = client
-            .get(endpoint)
+        let response = manifest_request(&client, endpoint)
             .send()
             .map_err(|_| UpdateBackendError::Network)?;
         if !response.status().is_success() {
@@ -75,9 +94,7 @@ impl UpdaterBackend for WindowsUpdater {
         let manifest = response
             .json::<Manifest>()
             .map_err(|_| UpdateBackendError::Manifest)?;
-        let remote = parse_version(&manifest.version)?;
-        let current = parse_version(env!("CARGO_PKG_VERSION"))?;
-        if remote <= current {
+        if !is_newer(&manifest.version, env!("CARGO_PKG_VERSION"))? {
             return Ok(None);
         }
         let asset = select_platform_asset(&manifest.platforms, DistributionKind::current())
@@ -123,6 +140,13 @@ fn select_platform_asset(
         .or_else(|| platforms.get("windows-x86_64"))
 }
 
+fn package_path(url: &str) -> String {
+    url.split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase()
+}
+
 fn resolve_launch_mode(url: &str, path: &Path, kind: DistributionKind) -> LaunchMode {
     let is_msi = path
         .extension()
@@ -132,11 +156,11 @@ fn resolve_launch_mode(url: &str, path: &Path, kind: DistributionKind) -> Launch
         return LaunchMode::Msi;
     }
 
-    let lower_url = url.to_ascii_lowercase();
-    if lower_url.contains(".portable.exe") {
+    let lower_url = package_path(url);
+    if lower_url.ends_with(".portable.exe") || lower_url.ends_with(".portable.zip") {
         return LaunchMode::PortableReplace;
     }
-    if lower_url.contains("-setup.exe") {
+    if lower_url.ends_with("-setup.exe") {
         return LaunchMode::InnoSetup;
     }
 
@@ -180,6 +204,10 @@ fn parse_version(value: &str) -> Result<Version, UpdateBackendError> {
     Version::parse(value.trim_start_matches('v')).map_err(|_| UpdateBackendError::Manifest)
 }
 
+fn is_newer(remote: &str, current: &str) -> Result<bool, UpdateBackendError> {
+    Ok(parse_version(remote)? > parse_version(current)?)
+}
+
 fn download(url: &str) -> Result<Vec<u8>, UpdateBackendError> {
     let mut response = client()?
         .get(url)
@@ -217,7 +245,10 @@ fn verify(package: &[u8], signature: &str, public_key: &str) -> Result<(), Updat
     let signature =
         Signature::decode(signature).map_err(|_| UpdateBackendError::SignatureInvalid)?;
     key.verify(package, &signature, false)
-        .map_err(|_| UpdateBackendError::SignatureInvalid)
+        .map_err(|error| match error {
+            minisign_verify::Error::UnexpectedKeyId => UpdateBackendError::SignatureKeyMismatch,
+            _ => UpdateBackendError::SignatureInvalid,
+        })
 }
 
 fn materialize_installer(
@@ -225,9 +256,9 @@ fn materialize_installer(
     url: &str,
     root: &Path,
 ) -> Result<PathBuf, UpdateBackendError> {
-    let lower = url.to_ascii_lowercase();
+    let lower = package_path(url);
     if lower.ends_with(".zip") {
-        return extract_installer(package, root);
+        return extract_installer(package, root, lower.ends_with(".portable.zip"));
     }
 
     let extension = if lower.ends_with(".msi") {
@@ -240,7 +271,11 @@ fn materialize_installer(
     Ok(path)
 }
 
-fn extract_installer(package: &[u8], root: &Path) -> Result<PathBuf, UpdateBackendError> {
+fn extract_installer(
+    package: &[u8],
+    root: &Path,
+    portable: bool,
+) -> Result<PathBuf, UpdateBackendError> {
     let mut archive =
         zip::ZipArchive::new(Cursor::new(package)).map_err(|_| UpdateBackendError::Package)?;
     for index in 0..archive.len() {
@@ -250,6 +285,10 @@ fn extract_installer(package: &[u8], root: &Path) -> Result<PathBuf, UpdateBacke
         let Some(name) = entry.enclosed_name() else {
             continue;
         };
+        // 便携包只允许根目录的主程序参与替换，旧式通用 ZIP 仍沿用原有规则。
+        if portable && (entry.name() != "ai-gauge.exe" || entry.size() == 0) {
+            continue;
+        }
         let extension = name
             .extension()
             .and_then(|value| value.to_str())
@@ -298,6 +337,35 @@ fn launch_portable_replacer(path: &Path) -> Result<(), UpdateBackendError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_check_refreshes_github_latest_without_rewriting_custom_urls() {
+        let client = client().unwrap();
+        let endpoint = UpdateConfig::default().endpoint;
+        let request = manifest_request(&client, &endpoint).build().unwrap();
+        assert_eq!(
+            request.headers()[reqwest::header::CACHE_CONTROL],
+            "no-cache"
+        );
+        assert!(request
+            .url()
+            .as_str()
+            .starts_with(&format!("{endpoint}?check=")));
+        let custom = "https://example.com/releases/latest.json?channel=stable&os=win";
+        let request = manifest_request(&client, custom).build().unwrap();
+        assert_eq!(request.url().as_str(), custom);
+    }
+
+    #[test]
+    fn recognizes_update_from_0_2_0_and_rejects_older_or_invalid_versions() {
+        assert_eq!(is_newer("0.3.3", "0.2.0"), Ok(true));
+        assert_eq!(is_newer("v0.3.3", "0.3.3"), Ok(false));
+        assert_eq!(is_newer("0.2.0", "0.3.3"), Ok(false));
+        assert_eq!(
+            is_newer("invalid", "0.2.0"),
+            Err(UpdateBackendError::Manifest)
+        );
+    }
 
     #[test]
     fn compares_prefixed_versions() {
@@ -386,6 +454,45 @@ mod tests {
                 .signature,
             "legacy-sig"
         );
+    }
+
+    #[test]
+    fn portable_zip_extracts_only_the_root_executable_for_replacement() {
+        let directory = tempfile::tempdir().unwrap();
+        let url = "https://example.com/AI.Gauge_0.3.4_x64.portable.zip?source=release";
+        let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        archive.start_file("other.exe", options).unwrap();
+        archive.write_all(b"other").unwrap();
+        archive.start_file("ai-gauge.exe", options).unwrap();
+        archive.write_all(b"portable").unwrap();
+        let package = archive.finish().unwrap().into_inner();
+        let path = materialize_installer(&package, url, directory.path()).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"portable");
+        assert_eq!(
+            resolve_launch_mode(url, &path, DistributionKind::Portable),
+            LaunchMode::PortableReplace
+        );
+    }
+
+    #[test]
+    fn portable_zip_rejects_missing_or_empty_main_executable() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        archive.start_file("sub/ai-gauge.exe", options).unwrap();
+        archive.write_all(b"nested").unwrap();
+        archive.start_file("ai-gauge.exe", options).unwrap();
+        let package = archive.finish().unwrap().into_inner();
+        assert_eq!(
+            materialize_installer(
+                &package,
+                "https://example.com/app.portable.zip",
+                directory.path()
+            ),
+            Err(UpdateBackendError::Package)
+        );
+        assert!(!directory.path().join("update.exe").exists());
     }
 
     #[test]

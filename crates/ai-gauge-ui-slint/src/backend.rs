@@ -34,6 +34,7 @@ pub enum UpdateBackendError {
     Manifest,
     NoPlatformAsset,
     SignatureConfig,
+    SignatureKeyMismatch,
     SignatureInvalid,
     Package,
     Install,
@@ -46,6 +47,7 @@ impl UpdateBackendError {
             Self::Manifest => "manifest",
             Self::NoPlatformAsset => "no_platform_asset",
             Self::SignatureConfig => "signature_config",
+            Self::SignatureKeyMismatch => "signature_key_mismatch",
             Self::SignatureInvalid => "signature_invalid",
             Self::Package => "package",
             Self::Install => "install",
@@ -54,7 +56,8 @@ impl UpdateBackendError {
 
     pub fn user_message(self) -> &'static str {
         match self {
-            Self::SignatureConfig => "未配置原生版更新公钥",
+            Self::SignatureConfig => "更新公钥缺失或格式无效",
+            Self::SignatureKeyMismatch => "更新包签名与当前更新源的公钥不匹配，已停止安装",
             Self::SignatureInvalid => "更新包签名验证失败",
             Self::NoPlatformAsset => "Release 中没有当前平台更新包",
             _ => "下载或安装更新失败，请查看 update.log",

@@ -1,5 +1,6 @@
 pub mod backend;
 mod bridge;
+mod update_checks;
 
 use std::{
     sync::{atomic::AtomicU64, Arc, Mutex, MutexGuard},
@@ -15,11 +16,12 @@ use ai_gauge_core::{
 };
 use slint::{ComponentHandle, Timer, TimerMode};
 
-use backend::{DesktopWindowBackend, UpdateRelease, UpdaterBackend};
+use backend::{DesktopWindowBackend, UpdaterBackend};
 use bridge::{
     display_mode_str, set_logical_size, style_later, top_width, UiBridge, PANEL_HEIGHT,
     PANEL_WIDTH, TOP_HEIGHT,
 };
+use update_checks::UpdateChecks;
 
 slint::include_modules!();
 
@@ -49,7 +51,7 @@ impl EngineObserver for SlintObserver {
 struct AppRuntime {
     engine: Arc<GaugeEngine>,
     updater: Arc<dyn UpdaterBackend>,
-    available_update: Arc<Mutex<Option<UpdateRelease>>>,
+    update_checks: Arc<Mutex<UpdateChecks>>,
     app_version: String,
 }
 
@@ -81,7 +83,7 @@ pub fn run(
     let runtime = AppRuntime {
         engine: Arc::clone(&engine),
         updater: updater_backend,
-        available_update: Arc::new(Mutex::new(None)),
+        update_checks: Arc::default(),
         app_version: app_version.to_string(),
     };
 
@@ -253,6 +255,13 @@ fn wire_panel_callbacks(bridge: &UiBridge, runtime: &AppRuntime) {
 
     let ui = bridge.clone();
     let rt = runtime.clone();
+    panel.on_update_endpoint_edited(move || {
+        lock(&rt.update_checks).invalidate();
+        ui.set_update_state("更新地址已修改，请重新检查", "检查更新", false);
+    });
+
+    let ui = bridge.clone();
+    let rt = runtime.clone();
     panel.on_check_update(move || start_update_check(ui.clone(), rt.clone()));
 
     let ui = bridge.clone();
@@ -315,7 +324,7 @@ fn wire_tray_callbacks(bridge: &UiBridge, runtime: &AppRuntime) {
     let ui = bridge.clone();
     let rt = runtime.clone();
     tray.on_update_action(move || {
-        if lock(&rt.available_update).is_some() {
+        if lock(&rt.update_checks).available().is_some() {
             start_update_install(ui.clone(), rt.clone());
         } else {
             start_update_check(ui.clone(), rt.clone());
@@ -453,9 +462,21 @@ fn start_oled_shift(bridge: UiBridge, runtime: AppRuntime) -> Timer {
 }
 
 fn start_update_check(bridge: UiBridge, runtime: AppRuntime) {
+    // 粘贴后直接点击按钮不会触发输入框的 accepted，检查前单独同步更新地址。
+    let mut config = runtime.engine.config();
+    if let Some(panel) = bridge.panel.upgrade() {
+        let input = panel.get_update_endpoint();
+        if input.as_str() != config.update.endpoint {
+            config.update.endpoint = input.to_string();
+            runtime.engine.update_config(config, false);
+            config = runtime.engine.config();
+            panel.set_update_endpoint(config.update.endpoint.clone().into());
+        }
+    }
+    let endpoint = config.update.endpoint;
+    let request = lock(&runtime.update_checks).invalidate();
     bridge.set_update_state("正在检查更新…", "检查更新", false);
     thread::spawn(move || {
-        let endpoint = runtime.engine.config().update.endpoint;
         let result = runtime.updater.check(&endpoint);
         let (message, label, release) = match result {
             Ok(Some(info)) => (
@@ -463,7 +484,11 @@ fn start_update_check(bridge: UiBridge, runtime: AppRuntime) {
                 format!("安装 v{}", info.version),
                 Some(info),
             ),
-            Ok(None) => ("已是最新版".to_string(), "检查更新".to_string(), None),
+            Ok(None) => (
+                format!("当前 v{}，更新源未提供更高版本", runtime.app_version),
+                "检查更新".to_string(),
+                None,
+            ),
             Err(error) => {
                 runtime
                     .engine
@@ -472,22 +497,27 @@ fn start_update_check(bridge: UiBridge, runtime: AppRuntime) {
                 ("检查更新失败".to_string(), "检查更新".to_string(), None)
             }
         };
-        *lock(&runtime.available_update) = release.clone();
+        let available = release.is_some();
         let _ = slint::invoke_from_event_loop(move || {
-            bridge.set_update_state(&message, &label, release.is_some());
+            if lock(&runtime.update_checks).complete(request, release) {
+                bridge.set_update_state(&message, &label, available);
+            }
         });
     });
 }
 
 fn start_update_install(bridge: UiBridge, runtime: AppRuntime) {
-    let Some(release) = lock(&runtime.available_update).clone() else {
+    let Some(release) = lock(&runtime.update_checks).available().cloned() else {
         bridge.set_update_message("请先检查更新");
         return;
     };
+    let update = runtime.engine.config().update;
     bridge.set_update_message("正在下载并验证更新…");
     thread::spawn(move || {
-        let public_key = runtime.engine.config().update.public_key;
-        match runtime.updater.download_and_launch(&release, &public_key) {
+        match runtime
+            .updater
+            .download_and_launch(&release, update.verification_key())
+        {
             Ok(()) => {
                 runtime
                     .engine

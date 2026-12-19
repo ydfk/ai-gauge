@@ -373,7 +373,7 @@ impl GaugeCoreHandle {
 - **全新产物规范**：
   - Cargo package 名：`ai-gauge-windows`，输出二进制：`ai-gauge.exe`
   - 编译目标：仅 `x86_64-pc-windows-msvc`
-  - 发布便携包命名：`AI.Gauge_<version>_x64.portable.exe`（配对 `.sig` 与 `latest.json`）
+  - 发布便携包命名：`AI.Gauge_<version>_x64.portable.zip`（配对 `.sig` 与 `latest.json`）
   - 默认更新清单地址：`https://github.com/ydfk/ai-gauge/releases/latest/download/latest.json`
 - **共享 UI 与平台窗口解耦**：
   - `crates/ai-gauge-ui-slint` 封装全部 `.slint` 文件与 `SlintUiController`，并定义平台窗口操作回调接口 `DesktopWindowBackend`（置顶切换、位置锁定、横向拖拽开始、计算面板吸附位置、显示/隐藏鼠标穿透悬浮卡、触发检查/安装更新）；
@@ -440,7 +440,7 @@ impl GaugeCoreHandle {
 - **`check-macos-arm64` (`macos-26` / 内置 Xcode 26 Runner)**：编译 `ai-gauge-ffi` 静态库、生成 UniFFI Swift 绑定，并执行 `CODE_SIGNING_ALLOWED=NO` 的 `xcodebuild build`，自动校验 Swift 6 + Liquid Glass 视图层编译通过。
 
 #### 升级 `.github/workflows/release.yml`（推送 `v*.*.*` 标签触发）
-- **`windows-x64` Job**：构建 `AI.Gauge_<version>_x64.portable.exe`；若配置了 Minisign 私钥与公钥则自动签名并产出 `.sig` 与指向 `ydfk/ai-gauge` 的 `latest.json`；
+- **`windows-x64` Job**：构建 `AI.Gauge_<version>_x64.portable.zip`。若配置了 Minisign 私钥与公钥则自动签名并产出 `.sig` 与指向 `ydfk/ai-gauge` 的 `latest.json`。
 - **`macos-arm64` Job**：使用 Xcode 26 先编译 `libai_gauge_ffi.a` Release 静态库，再归档导出 `AI Gauge.app`（`com.ydfk.ai-gauge`），完成 Developer ID 签名、Apple `notarytool` 公证装订，生成 `AI-Gauge-<version>-macOS-arm64.dmg` 与 Sparkle `appcast.xml`；
 - **`release` Job**：将双端产物聚合发布至同一个 GitHub Release。
 
@@ -467,7 +467,7 @@ impl GaugeCoreHandle {
 ### 阶段 2：构建 `ai-gauge-ui-slint` 并完成 `apps/windows`（Win11 x64）切换
 - **改造内容**：
   1. 建立 `crates/ai-gauge-ui-slint`，抽离 `.slint` 组件与 `DesktopWindowBackend` 回调接口；
-  2. 建立 `apps/windows`（仅面向 `x86_64-pc-windows-msvc`），接入 `GaugeEngine` + `ai-gauge-ui-slint`，保留 Win32/DWM 置顶胶囊条、鼠标穿透悬浮卡与 Minisign 自更新（切换至 `AI.Gauge_<version>_x64.portable.exe` 与 `ydfk/ai-gauge` 更新地址）；
+  2. 建立 `apps/windows`（仅面向 `x86_64-pc-windows-msvc`），接入 `GaugeEngine` + `ai-gauge-ui-slint`，保留 Win32/DWM 置顶胶囊条、鼠标穿透悬浮卡与 Minisign 自更新（切换至 `AI.Gauge_<version>_x64.portable.zip` 与 `ydfk/ai-gauge` 更新地址）。
   3. 移除旧 `native-windows/` 目录。
 - **验收标准**：Windows 11 x64 下状态条拖拽、置顶、穿透悬浮预览、主面板切换、托盘控制与自更新校验全部正常运行。
 

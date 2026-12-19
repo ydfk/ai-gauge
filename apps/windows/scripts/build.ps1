@@ -35,10 +35,10 @@ if (-not (Test-Path $binaryPath)) {
 
 New-Item -ItemType Directory -Force $dist | Out-Null
 
-$portableName = "AI.Gauge_${Version}_x64.portable.exe"
+$portableName = "AI.Gauge_${Version}_x64.portable.zip"
 $portablePath = Join-Path $dist $portableName
-Copy-Item $binaryPath $portablePath -Force
-Write-Host "已生成便携版：$portablePath"
+Compress-Archive -LiteralPath $binaryPath -DestinationPath $portablePath -CompressionLevel Optimal -Force
+Write-Host "已生成便携版 ZIP：$portablePath"
 
 if ($SkipInstaller) {
     return

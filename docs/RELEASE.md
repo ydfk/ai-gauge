@@ -35,15 +35,17 @@ cargo run --package sign-update --example generate-key --release --locked -- `
   "$keyDir\windows-updater.key" "$keyDir\windows-updater.pub"
 ```
 
-未配置签名时，工作流仍会构建并发布 Windows x64 标准安装包与便携 EXE，但不会生成 `.sig` 和 `latest.json`，应用内更新暂不可用。
+未配置签名时，工作流仍会构建并发布 Windows x64 标准安装包与便携版 ZIP，但不会生成 `.sig` 和 `latest.json`，应用内更新暂不可用。
 
 配置完整时，工作流使用 `tools/sign-update` 分别签名并发布：
 
 - `AI.Gauge_<version>_x64-setup.exe` 与对应 `.sig`（每用户 Inno Setup 标准安装向导，免 UAC，支持静默升级并自动重启）
-- `AI.Gauge_<version>_x64.portable.exe` 与对应 `.sig`（单文件便携版，支持原地覆盖替换并自动重启）
-- `latest.json`（同时包含 `windows-x86_64-installer`、`windows-x86_64-portable` 与兼容键 `windows-x86_64`）
+- `AI.Gauge_<version>_x64.portable.zip` 与对应 `.zip.sig`（签名覆盖整个压缩包，根目录只包含 `ai-gauge.exe`）
+- `latest.json`（`windows-x86_64-installer` 指向安装包，`windows-x86_64-portable` 与兼容键 `windows-x86_64` 指向同一份 ZIP）
 
 GitHub 最新正式 Release 保存更新清单。客户端在运行时通过同目录是否存在 `unins000.exe`（或 `.installed` 标记）自动识别安装版与便携版，请求 `releases/latest/download/latest.json` 并只安装通过 Minisign 签名校验的对应形态资产。
+
+首次使用便携版时，解压到独立目录后运行 `ai-gauge.exe`。自动更新先验证 ZIP 签名，再提取根目录的主程序，替换当前可执行文件并重启。客户端仍兼容旧版 `.portable.exe` 更新包。
 
 ## macOS 26.0+ (ARM64)
 

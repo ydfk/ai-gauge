@@ -26,7 +26,7 @@ final class AppViewModel: ObservableObject {
     init() {
         let appVersion = Bundle.main.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
-        ) as? String ?? "0.3.3"
+        ) as? String ?? "0.3.4"
 
         let bridge = ListenerBridge()
         let handle = GaugeCoreHandle(listener: bridge, appVersion: appVersion)

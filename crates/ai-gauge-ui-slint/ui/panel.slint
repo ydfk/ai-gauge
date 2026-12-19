@@ -319,6 +319,7 @@ export component PanelWindow inherits Window {
     callback select-provider(string);
     callback settings-changed;
     callback test-notification;
+    callback update-endpoint-edited;
     callback check-update;
     callback install-update;
     callback quit-app;
@@ -825,6 +826,7 @@ export component PanelWindow inherits Window {
                     text <=> root.update-endpoint;
                     font-family: "Segoe UI Variable Text";
                     font-size: 10px;
+                    edited => { root.update-endpoint-edited(); }
                     accepted => { root.settings-changed(); }
                 }
                 Text {

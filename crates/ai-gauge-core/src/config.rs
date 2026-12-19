@@ -98,15 +98,34 @@ pub struct UpdateConfig {
     pub public_key: String,
 }
 
+impl UpdateConfig {
+    fn bundled_public_key() -> &'static str {
+        option_env!("AI_GAUGE_UPDATER_PUBKEY")
+            .or(option_env!("CODEX_GAUGE_UPDATER_PUBKEY"))
+            .unwrap_or_default()
+            .trim()
+    }
+
+    pub fn verification_key(&self) -> &str {
+        self.key_for_endpoint(Self::bundled_public_key())
+    }
+
+    fn key_for_endpoint<'a>(&'a self, bundled: &'a str) -> &'a str {
+        // 旧配置可能保留其他更新源的公钥。官方源固定使用构建时内置的公钥，验签失败不换钥重试。
+        if self.endpoint.trim() == DEFAULT_UPDATE_ENDPOINT && !bundled.is_empty() {
+            bundled
+        } else {
+            self.public_key.trim()
+        }
+    }
+}
+
 impl Default for UpdateConfig {
     fn default() -> Self {
         Self {
             check_on_startup: true,
             endpoint: DEFAULT_UPDATE_ENDPOINT.to_string(),
-            public_key: option_env!("AI_GAUGE_UPDATER_PUBKEY")
-                .or(option_env!("CODEX_GAUGE_UPDATER_PUBKEY"))
-                .unwrap_or_default()
-                .to_string(),
+            public_key: Self::bundled_public_key().to_string(),
         }
     }
 }
@@ -232,10 +251,7 @@ impl AppConfig {
             self.update.endpoint = self.update.endpoint.trim().to_string();
         }
         if self.update.public_key.trim().is_empty() {
-            self.update.public_key = option_env!("AI_GAUGE_UPDATER_PUBKEY")
-                .or(option_env!("CODEX_GAUGE_UPDATER_PUBKEY"))
-                .unwrap_or_default()
-                .to_string();
+            self.update.public_key = UpdateConfig::bundled_public_key().to_string();
         }
     }
 
@@ -286,6 +302,31 @@ fn normalize_plan_override(plan: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn official_updates_ignore_stale_keys_without_overwriting_custom_settings() {
+        let mut update = UpdateConfig {
+            public_key: "custom-key".into(),
+            ..Default::default()
+        };
+        assert_eq!(update.key_for_endpoint("bundled-key"), "bundled-key");
+        assert_eq!(update.public_key, "custom-key");
+        update.endpoint = "https://example.com/latest.json".into();
+        assert_eq!(update.key_for_endpoint("bundled-key"), "custom-key");
+        update.endpoint = DEFAULT_UPDATE_ENDPOINT.into();
+        assert_eq!(update.key_for_endpoint("bundled-key"), "bundled-key");
+    }
+
+    #[test]
+    fn builds_without_bundled_key_keep_explicit_configuration() {
+        let mut update = UpdateConfig {
+            public_key: " configured-key\r\n".into(),
+            ..Default::default()
+        };
+        assert_eq!(update.key_for_endpoint(""), "configured-key");
+        update.public_key.clear();
+        assert_eq!(update.key_for_endpoint(""), "");
+    }
 
     #[test]
     fn normalizes_bounds_commands_and_active_provider() {
