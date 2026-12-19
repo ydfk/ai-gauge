@@ -4,7 +4,39 @@ import SwiftUI
 /// 挂载于菜单栏按钮上的透明鼠标追踪视图，不拦截点击事件
 final class StatusBarTrackingOverlayView: NSView {
     var onHoverChanged: ((Bool) -> Void)?
+    var items: [FfiHoverProvider] = [] {
+        didSet { needsDisplay = true }
+    }
     private var trackingAreaRef: NSTrackingArea?
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard !items.isEmpty, let button = superview as? NSStatusBarButton else { return }
+        let title = button.attributedTitle
+        let originX = bounds.midX - title.size().width / 2
+        // 将占位符也计入顺序，避免前一个平台无数据时把周余量画到错误的数字下方。
+        let values = title.string.matches(of: #/周 0%|[0-9]+%|--/#)
+        for (item, value) in zip(items, values) {
+            guard !item.fiveUnlimited, item.fiveLevel != .unknown, item.sevenLevel != .unknown else {
+                continue
+            }
+            let range = NSRange(value.range, in: title.string)
+            let prefix = title.attributedSubstring(from: NSRange(location: 0, length: range.location))
+            let width = title.attributedSubstring(from: range).size().width
+            let remaining = min(100, max(0, CGFloat(item.sevenRemaining)))
+            var track = NSRect(x: originX + prefix.size().width, y: 2, width: width, height: 1.5)
+            let base = remaining <= 5 ? NSColor.systemRed.withAlphaComponent(0.3)
+                                      : NSColor.labelColor.withAlphaComponent(0.13)
+            base.setFill()
+            NSBezierPath(roundedRect: track, xRadius: 0.75, yRadius: 0.75).fill()
+            guard remaining > 0 else { continue }
+            track.size.width = max(1, width * remaining / 100)
+            let fill: NSColor = remaining <= 5 ? .systemRed
+                : remaining <= 15 ? .systemOrange : .labelColor.withAlphaComponent(0.55)
+            fill.setFill()
+            NSBezierPath(roundedRect: track, xRadius: 0.75, yRadius: 0.75).fill()
+        }
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil

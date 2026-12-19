@@ -6,6 +6,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let model = AppViewModel()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let trackingView = StatusBarTrackingOverlayView(frame: .zero)
     private let popover = NSPopover()
     private lazy var hoverPanelController = HoverPreviewPanelController(model: model)
     private var modelObserver: AnyCancellable?
@@ -36,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         button.imageScaling = .scaleProportionallyDown
         button.setAccessibilityLabel("AI Gauge")
 
-        let trackingView = StatusBarTrackingOverlayView(frame: button.bounds)
+        trackingView.frame = button.bounds
         trackingView.autoresizingMask = [.width, .height]
         trackingView.onHoverChanged = { [weak self, weak button] hovered in
             guard let self, let button else { return }
@@ -69,12 +70,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         } else {
             button.image = nil
             button.imagePosition = .noImage
-            button.attributedTitle = NSAttributedString(
+            let summary = NSMutableAttributedString(
                 string: title,
                 attributes: titleAttributes(color: .labelColor)
             )
+            for match in title.matches(of: #/[◎✦]/#) {
+                summary.addAttribute(.font, value: NSFont.systemFont(ofSize: 14.5, weight: .medium),
+                                     range: NSRange(match.range, in: title))
+            }
+            for match in title.matches(of: #/周 0%/#) {
+                summary.addAttribute(.foregroundColor, value: NSColor.systemRed,
+                                     range: NSRange(match.range, in: title))
+            }
+            button.attributedTitle = summary
         }
 
+        trackingView.items = title.isEmpty ? [] : model.vm.hoverItems
         button.toolTip = nil
         button.setAccessibilityValue(title.isEmpty ? model.vm.activeDetail.statusText : title)
         hoverPanelController.refreshIfVisible(relativeTo: button)
@@ -85,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
               let image = source.copy() as? NSImage else {
             return nil
         }
-        image.size = NSSize(width: 18, height: 18)
+        image.size = NSSize(width: 20, height: 20)
         image.isTemplate = true
         return image
     }

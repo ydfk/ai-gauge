@@ -32,6 +32,7 @@ pub struct TopMetricVM {
     pub remaining: f32,
     pub level: RemainingLevel,
     pub known: bool,
+    pub weekly_bar: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -149,6 +150,37 @@ pub fn effective_plan_text(
         .unwrap_or_default()
 }
 
+/// 有 5h 限制时优先显示短周期，但周额度耗尽后，5h 余量也无法使用。
+fn top_quota(snapshot: Option<&ProviderSnapshot>) -> (Option<f64>, Option<f32>) {
+    let Some(snapshot) = snapshot else {
+        return (None, None);
+    };
+    let remaining = |window: &UsageWindow| {
+        window
+            .remaining_percent
+            .filter(|value| value.is_finite())
+            .map(|value| value.clamp(0.0, 100.0))
+    };
+    let weekly = snapshot.secondary_window.as_ref().and_then(remaining);
+    if snapshot.primary_window_unlimited || snapshot.primary_window.is_none() {
+        return (weekly, None);
+    }
+    let five = snapshot.primary_window.as_ref().and_then(remaining);
+    if weekly == Some(0.0) {
+        return (Some(0.0), Some(0.0));
+    }
+    (five, five.and(weekly).map(|value| value as f32))
+}
+
+fn top_value_text(main: Option<f64>, weekly_bar: Option<f32>) -> String {
+    if weekly_bar == Some(0.0) {
+        "周 0%".to_string()
+    } else {
+        main.map(|value| format!("{value:.0}%"))
+            .unwrap_or_else(|| "--".to_string())
+    }
+}
+
 pub fn menu_bar_title(
     mode: DisplayMode,
     enabled: &[ProviderId],
@@ -160,11 +192,8 @@ pub fn menu_bar_title(
     enabled
         .iter()
         .map(|provider| {
-            let value = snapshots
-                .get(provider)
-                .and_then(ProviderSnapshot::bottleneck_remaining)
-                .map(|v| format!("{:.0}%", v.clamp(0.0, 100.0)))
-                .unwrap_or_else(|| "--".to_string());
+            let (main, weekly_bar) = top_quota(snapshots.get(provider));
+            let value = top_value_text(main, weekly_bar);
             format!("{} {value}", provider.short_symbol())
         })
         .collect::<Vec<_>>()
@@ -233,16 +262,15 @@ pub fn top_metrics(
     enabled
         .iter()
         .map(|provider| {
-            let bottleneck = snapshots
-                .get(provider)
-                .and_then(ProviderSnapshot::bottleneck_remaining);
+            let (main, weekly_bar) = top_quota(snapshots.get(provider));
             TopMetricVM {
                 id: provider.id().to_string(),
                 short_label: provider.display_name().to_string(),
-                value_text: percent(bottleneck),
-                remaining: bottleneck.unwrap_or(0.0) as f32,
-                level: RemainingLevel::from_remaining(bottleneck),
-                known: bottleneck.is_some(),
+                value_text: top_value_text(main, weekly_bar),
+                remaining: main.unwrap_or(0.0) as f32,
+                level: RemainingLevel::from_remaining(main),
+                known: main.is_some(),
+                weekly_bar,
             }
         })
         .collect()
@@ -661,6 +689,80 @@ mod tests {
 
         let icon_only = menu_bar_title(DisplayMode::IconOnly, &enabled, &snapshots);
         assert_eq!(icon_only, "");
+    }
+
+    #[test]
+    fn top_quota_keeps_five_hour_number_and_separate_weekly_bar() {
+        let mut codex = codex_snapshot();
+        codex.primary_window_unlimited = false;
+        codex.primary_window = Some(UsageWindow {
+            name: "5h".to_string(),
+            used_percent: Some(18.0),
+            remaining_percent: Some(82.0),
+            reset_at: None,
+            window_duration_seconds: Some(18_000),
+        });
+        let enabled = [ProviderId::Codex];
+        let snapshots = BTreeMap::from([(ProviderId::Codex, codex.clone())]);
+        let metrics = top_metrics(&enabled, &snapshots);
+        assert_eq!(metrics[0].value_text, "82%");
+        assert_eq!(metrics[0].remaining, 82.0);
+        assert_eq!(metrics[0].level, RemainingLevel::Full);
+        assert_eq!(metrics[0].weekly_bar, Some(21.0));
+        assert_eq!(
+            menu_bar_title(DisplayMode::Summary, &enabled, &snapshots),
+            "◎ 82%"
+        );
+
+        codex.secondary_window.as_mut().unwrap().remaining_percent = Some(100.0);
+        assert_eq!(top_quota(Some(&codex)), (Some(82.0), Some(100.0)));
+        codex.secondary_window = None;
+        assert_eq!(top_quota(Some(&codex)), (Some(82.0), None));
+    }
+
+    #[test]
+    fn empty_weekly_quota_blocks_full_five_hour_quota_until_recovery() {
+        let mut codex = codex_snapshot();
+        codex.primary_window_unlimited = false;
+        codex.primary_window = Some(UsageWindow {
+            name: "5h".to_string(),
+            used_percent: Some(0.0),
+            remaining_percent: Some(100.0),
+            reset_at: None,
+            window_duration_seconds: Some(18_000),
+        });
+        let weekly = codex.secondary_window.as_mut().unwrap();
+        weekly.remaining_percent = Some(0.0);
+        weekly.used_percent = Some(100.0);
+        let enabled = [ProviderId::Codex];
+        let mut snapshots = BTreeMap::from([(ProviderId::Codex, codex.clone())]);
+        let metrics = top_metrics(&enabled, &snapshots);
+        assert_eq!(metrics[0].value_text, "周 0%");
+        assert_eq!(metrics[0].remaining, 0.0);
+        assert_eq!(metrics[0].level, RemainingLevel::Empty);
+        assert_eq!(metrics[0].weekly_bar, Some(0.0));
+        assert_eq!(
+            menu_bar_title(DisplayMode::Summary, &enabled, &snapshots),
+            "◎ 周 0%"
+        );
+        let hover = hover_items(&AppConfig::default(), &enabled, &snapshots);
+        assert_eq!(hover[0].five_text, "100%");
+        assert_eq!(hover[0].seven_text, "0%");
+
+        codex.secondary_window.as_mut().unwrap().remaining_percent = Some(0.2);
+        snapshots.insert(ProviderId::Codex, codex);
+        let restored = top_metrics(&enabled, &snapshots);
+        assert_eq!(restored[0].value_text, "100%");
+        assert_eq!(restored[0].weekly_bar, Some(0.2));
+    }
+
+    #[test]
+    fn top_quota_uses_weekly_alone_without_a_five_hour_limit() {
+        let mut codex = codex_snapshot();
+        assert_eq!(top_quota(Some(&codex)), (Some(21.0), None));
+        codex.primary_window_unlimited = false;
+        assert_eq!(top_quota(Some(&codex)), (Some(21.0), None));
+        assert_eq!(top_quota(None), (None, None));
     }
 
     #[test]

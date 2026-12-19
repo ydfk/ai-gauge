@@ -46,6 +46,8 @@ impl UiBridge {
                 value_text: item.value_text.clone().into(),
                 remaining: item.remaining,
                 known: item.known,
+                show_weekly_bar: item.weekly_bar.is_some(),
+                weekly_remaining: item.weekly_bar.unwrap_or_default(),
             })
             .collect();
         let tabs: Vec<ProviderTab> = vm

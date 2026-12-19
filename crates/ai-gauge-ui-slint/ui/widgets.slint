@@ -5,6 +5,8 @@ component TopMetricSlot inherits Rectangle {
     in property <string> value;
     in property <float> remaining;
     in property <bool> known;
+    in property <bool> show-weekly-bar;
+    in property <float> weekly-remaining;
     in property <bool> show-separator: false;
 
     property <length> content-x: root.show-separator ? 10px : 0px;
@@ -27,25 +29,18 @@ component TopMetricSlot inherits Rectangle {
         vertical-alignment: center;
     }
 
-    if root.provider-id == "antigravity": Image {
-        x: root.content-x;
-        y: 5.5px;
-        width: 11px;
-        height: 11px;
-        source: @image-url("../assets/provider-gemini.svg");
+    Image {
+        x: root.content-x - 1px;
+        y: 4.5px;
+        width: 13px;
+        height: 13px;
+        source: root.provider-id == "antigravity"
+            ? @image-url("../assets/provider-gemini.svg")
+            : @image-url("../assets/provider-codex.svg");
         image-fit: contain;
     }
 
-    if root.provider-id != "antigravity": Image {
-        x: root.content-x;
-        y: 5.5px;
-        width: 11px;
-        height: 11px;
-        source: @image-url("../assets/provider-codex.svg");
-        image-fit: contain;
-    }
-
-    Text {
+    percentage := Text {
         x: root.content-x + 15px;
         y: 0px;
         width: 28px;
@@ -57,11 +52,31 @@ component TopMetricSlot inherits Rectangle {
             : root.remaining >= 15 ? #f0c96e
             : root.remaining >= 5 ? #ff9a72
             : #ff6f82;
-        font-family: "Segoe UI Variable Text";
+        font-family: root.show-weekly-bar && root.weekly-remaining == 0
+            ? "Microsoft YaHei UI" : "Segoe UI Variable Text";
         font-size: 10px;
         font-weight: 700;
         horizontal-alignment: left;
         vertical-alignment: center;
+    }
+
+    if root.show-weekly-bar: Rectangle {
+        x: percentage.x;
+        y: 18px;
+        width: 24px;
+        height: 1.5px;
+        border-radius: 0.75px;
+        background: root.weekly-remaining <= 5 ? #ff6f824d : #ffffff20;
+
+        if root.weekly-remaining > 0: Rectangle {
+            x: 0px;
+            width: max(1px, parent.width * root.weekly-remaining / 100);
+            height: parent.height;
+            border-radius: 0.75px;
+            background: root.weekly-remaining <= 5 ? #ff6f82
+                : root.weekly-remaining <= 15 ? #ff9a72
+                : #a6c5d99e;
+        }
     }
 }
 
@@ -101,10 +116,10 @@ export component TopWidget inherits Window {
     }
 
     MenuBarLogo {
-        x: 8px;
-        y: 5px;
-        width: 12px;
-        height: 12px;
+        x: root.show-metrics ? 6.5px : (parent.width - self.width) / 2;
+        y: 3.5px;
+        width: 15px;
+        height: 15px;
     }
 
     if root.show-metrics: Rectangle {
@@ -127,6 +142,8 @@ export component TopWidget inherits Window {
             value: item.value-text;
             remaining: item.remaining;
             known: item.known;
+            show-weekly-bar: item.show-weekly-bar;
+            weekly-remaining: item.weekly-remaining;
             show-separator: idx > 0;
         }
     }
